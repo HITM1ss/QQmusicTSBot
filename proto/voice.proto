@@ -110,7 +110,13 @@ message Event {
     PlaybackEvent playback = 3;
     LogEvent log = 4;
     ChannelJoinEvent channel_join = 5;
+    ChannelOccupancyEvent channel_occupancy = 6;
   }
+}
+
+message ChannelOccupancyEvent {
+  // Number of clients in the bot's current channel, excluding the bot itself.
+  int32 occupant_count = 1;
 }
 
 message ChannelJoinEvent {

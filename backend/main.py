@@ -167,6 +167,7 @@ _shuffle_enabled: bool = False
 _repeat_mode: str = "none"  # "none", "all", "one"
 _shuffle_queue: list[int] = []
 _current_shuffle_index: int = -1
+_channel_occupant_count: int = 0
 
 _recent_ts_chats: deque[dict] = deque(maxlen=100)
 _TS_PLAYLIST_RESULTS_TTL_S = 300.0
@@ -757,7 +758,7 @@ async def _skip_unplayable_queue_item(
     await _delete_queue_item(item_id)
     try:
         await voice.send_notice(
-            f"无法播放，已跳过: #{item_id}\n{message}\n将播放下一首",
+            _message_template("skip_unplayable", item_id=item_id, reason=message),
             target_mode=2,
         )
     except Exception:
@@ -1616,30 +1617,35 @@ def _require_admin_token(request: Request) -> None:
         session.close()
 
 
+def _message_template(key: str, **values: object) -> str:
+    definition = DEFINITION_BY_KEY.get(f"messages.{key}")
+    if definition is None:
+        return ""
+    try:
+        session = new_session()
+        try:
+            template = str(get_value(session, definition) or "")
+        finally:
+            session.close()
+    except Exception:
+        template = str(definition.default or "")
+    if not values:
+        return template
+    try:
+        return template.format_map(values)
+    except (KeyError, ValueError):
+        return template
+
+
+def _fx_text(fx: object) -> str:
+    return (
+        f"pan={fx.pan:.2f} width={fx.width:.2f} swap_lr={int(fx.swap_lr)} "
+        f"bass_db={fx.bass_db:.1f} reverb_mix={fx.reverb_mix:.2f}"
+    )
+
+
 def _format_help() -> str:
-    lines = [
-        "Commands (no prefix):",
-        "帮助|help - show this help",
-        "状态|now - show now playing",
-    ]
-    lines.extend([
-        "搜索|search <keywords> - search QQ Music songs",
-        "增加|add <song_mid|keywords> - add a QQ Music song to the queue",
-        "点歌 <song_mid|keywords> - add a QQ Music song to play next",
-        "播放|play [song_mid|keywords] - play a QQ Music song; no argument plays the first queue item",
-        "歌单|playlist <keywords> - search QQ Music playlists",
-        "选择|select <number> - add a playlist from the last QQ Music playlist search",
-    ])
-    lines.extend([
-        "队列|queue - show queue",
-        "清空|clear - clear the current queue",
-        "顺序播放|order / 随机播放|random - switch queue playback mode",
-        "暂停|pause / 恢复|resume / 停止|stop / 跳过|skip",
-        "音量|vol <0-200> - set volume",
-        "音效|fx - show audio fx",
-        "fx pan <-1..1> / fx width <0..3> / fx swap <on|off> / fx bass <0..18> / fx reverb <0..1> / fx reset",
-    ])
-    return "\n".join(lines)
+    return _message_template("help")
 
 
 def _try_parse_qqmusic_song_mid(s: str) -> str | None:
@@ -1912,6 +1918,46 @@ async def _handle_channel_join(client_name: str, client_unique_id: str = "") -> 
         logger.exception("channel join: failed to send welcome message")
 
 
+async def _handle_channel_occupancy(count: int) -> None:
+    global _channel_occupant_count
+    previous = _channel_occupant_count
+    _channel_occupant_count = count
+    if count == previous:
+        return
+
+    session = new_session()
+    try:
+        enabled = bool(get_value(session, DEFINITION_BY_KEY["voice.channel_auto_play"]))
+    except Exception:
+        enabled = False
+    finally:
+        session.close()
+    if not enabled:
+        return
+
+    if count > 0 and previous == 0:
+        logger.info("channel occupied (count=%s), starting random playback", count)
+        try:
+            await _set_shuffle_enabled(True)
+            st = await voice.get_status()
+            state = str(getattr(st, "state", "") or "").strip().upper()
+            if state == "STATE_IDLE":
+                await _auto_play_next_from_queue()
+            elif state == "STATE_PAUSED":
+                await _mark_playback_resumed()
+                await voice.resume()
+        except Exception:
+            logger.exception("channel occupancy: auto play failed")
+    elif count == 0 and previous > 0:
+        logger.info("channel empty, stopping playback")
+        try:
+            await _invalidate_play_requests()
+            await _set_now_playing_queue_item(None)
+            await voice.stop()
+        except Exception:
+            logger.exception("channel occupancy: auto stop failed")
+
+
 async def _handle_chat_command(
     invoker_name: str,
     message: str,
@@ -2052,11 +2098,8 @@ async def _handle_chat_command(
                 q_total = int(session.execute(select(func.count(QueueItem.id))).scalar() or 0)
             finally:
                 session.close()
-            title = (st.now_playing_title or "").strip()
-            if title:
-                await reply(f"当前: {title}\n状态: {st.state} / 音量: {st.volume_percent} / 队列: {q_total}")
-            else:
-                await reply(f"当前: (空闲)\n状态: {st.state} / 音量: {st.volume_percent} / 队列: {q_total}")
+            title = (st.now_playing_title or "").strip() or "(空闲)"
+            await reply(_message_template("now_playing", title=title, state=st.state, volume=st.volume_percent, total=q_total))
             return
 
         if cmd == "queue":
@@ -2065,10 +2108,10 @@ async def _handle_chat_command(
                 total = int(session.execute(select(func.count(QueueItem.id))).scalar() or 0)
                 rows = _ordered_queue_items(session)[:5]
                 if not rows:
-                    await reply("队列为空")
+                    await reply(_message_template("queue_empty"))
                     return
                 lines = [f"#{r.id} {r.title} - {r.artist}".strip(" -") for r in rows]
-                await reply(f"队列(前{len(lines)}/共{total}):\n" + "\n".join(lines))
+                await reply(_message_template("queue_list", shown=len(lines), total=total, items="\n".join(lines)))
                 return
             finally:
                 session.close()
@@ -2079,7 +2122,7 @@ async def _handle_chat_command(
                 result = await _clear_queue_internal(session)
             finally:
                 session.close()
-            await reply(f"已清空播放队列（{result['removed_count']} 首）")
+            await reply(_message_template("queue_cleared", count=result["removed_count"]))
             return
 
         if cmd in ("random", "order"):
@@ -2100,17 +2143,17 @@ async def _handle_chat_command(
                         await _auto_play_next_from_queue()
                 except Exception:
                     pass
-            await reply(f"已切换为{mode}")
+            await reply(_message_template("shuffle_mode", mode=mode))
             return
 
         if cmd == "playlist":
             if not arg:
-                await reply("用法: playlist <歌单关键词>")
+                await reply(_message_template("playlist_usage"))
                 return
             raw = await qqmusic.search_with_keyword(arg, search_type=3, result_num=5, page_num=1)
             playlists = _extract_qqmusic_playlist_search_items(raw)
             if not playlists:
-                await reply("没有找到 QQ 音乐歌单")
+                await reply(_message_template("playlist_not_found"))
                 return
             _remember_ts_playlist_results(invoker_key, playlists)
             lines: list[str] = []
@@ -2124,12 +2167,12 @@ async def _handle_chat_command(
                 if track_count:
                     suffix += f" ({track_count}首)"
                 lines.append(f"{index}. {detail}{suffix} [id={playlist['id']}]")
-            await reply("QQ 音乐歌单搜索结果（使用 select <编号> 加入队列）：\n" + "\n".join(lines))
+            await reply(_message_template("playlist_results", items="\n".join(lines)))
             return
 
         if cmd == "select":
             if not arg:
-                await reply("用法: select <歌单编号>")
+                await reply(_message_template("select_usage"))
                 return
             playlists = _get_ts_playlist_results(invoker_key)
             selection_token = arg.split()[0].strip()
@@ -2146,7 +2189,7 @@ async def _handle_chat_command(
                     None,
                 )
             if selected_playlist is None:
-                await reply("歌单编号无效，请先使用 playlist 搜索")
+                await reply(_message_template("select_invalid"))
                 return
             playlist_id = selected_playlist["id"]
 
@@ -2154,7 +2197,7 @@ async def _handle_chat_command(
             normalized_tracks = [_normalize_qqmusic_song(track) for track in tracks]
             normalized_tracks = [track for track in normalized_tracks if track is not None]
             if not normalized_tracks:
-                await reply("歌单为空，或 QQ 音乐未返回可用歌曲")
+                await reply(_message_template("playlist_empty"))
                 return
 
             added = 0
@@ -2188,31 +2231,32 @@ async def _handle_chat_command(
                 except Exception:
                     pass
             label = playlist_name or selected_playlist.get("name") or playlist_id
-            status = f"已从歌单《{label}》加入 {added} 首歌曲"
-            if failed:
-                status += f"，{failed} 首失败"
-            if auto_started:
-                status += "，已开始播放"
-            await reply(status)
+            await reply(_message_template(
+                "playlist_added",
+                label=label,
+                added=added,
+                failed=f"，{failed} 首失败" if failed else "",
+                auto="，已开始播放" if auto_started else "",
+            ))
             return
 
         if cmd == "pause":
             await _mark_playback_paused()
             await voice.pause()
-            await reply("已暂停")
+            await reply(_message_template("paused"))
             return
 
         if cmd in ("resume", "continue"):
             await _mark_playback_resumed()
             await voice.resume()
-            await reply("已恢复")
+            await reply(_message_template("resumed"))
             return
 
         if cmd == "stop":
             await _invalidate_play_requests()
             await _set_now_playing_queue_item(None)
             await voice.stop()
-            await reply("已停止")
+            await reply(_message_template("stopped"))
             return
 
         if cmd == "skip":
@@ -2235,20 +2279,20 @@ async def _handle_chat_command(
                 
                 # Auto play next song
                 await _auto_play_next_from_queue(start_after_id=active_item_id)
-                await reply("已跳过当前歌曲并播放下一首")
+                await reply(_message_template("skipped"))
             else:
                 await _invalidate_play_requests()
-                await reply("当前没有正在播放的歌曲")
+                await reply(_message_template("skip_nothing"))
             return
 
         if cmd in ("vol", "volume"):
             if not arg:
-                await reply("用法: vol <0-200>")
+                await reply(_message_template("volume_usage"))
                 return
             try:
                 v = int(arg)
             except ValueError:
-                await reply("用法: vol <0-200>")
+                await reply(_message_template("volume_usage"))
                 return
             v = max(0, min(200, v))
             await voice.set_volume(v)
@@ -2263,16 +2307,13 @@ async def _handle_chat_command(
                 session.commit()
             finally:
                 session.close()
-            await reply(f"音量已设置为 {v}")
+            await reply(_message_template("volume_set", volume=v))
             return
 
         if cmd == "fx":
             if not arg:
                 fx = await voice.get_audio_fx()
-                await reply(
-                    f"音效: pan={fx.pan:.2f} width={fx.width:.2f} swap_lr={int(fx.swap_lr)} bass_db={fx.bass_db:.1f} reverb_mix={fx.reverb_mix:.2f}\n"
-                    "用法: fx pan <-1..1> | fx width <0..3> | fx swap <on|off> | fx bass <0..18> | fx reverb <0..1> | fx reset"
-                )
+                await reply(_message_template("fx_status", fx=_fx_text(fx)))
                 return
 
             parts = [p for p in arg.split() if p]
@@ -2281,13 +2322,11 @@ async def _handle_chat_command(
             if sub == "reset":
                 await voice.set_audio_fx(pan=0.0, width=1.0, swap_lr=False, bass_db=0.0, reverb_mix=0.0)
                 fx = await voice.get_audio_fx()
-                await reply(
-                    f"已重置音效: pan={fx.pan:.2f} width={fx.width:.2f} swap_lr={int(fx.swap_lr)} bass_db={fx.bass_db:.1f} reverb_mix={fx.reverb_mix:.2f}"
-                )
+                await reply(_message_template("fx_reset", fx=_fx_text(fx)))
                 return
 
             if len(parts) < 2:
-                await reply("用法: fx pan <-1..1> | fx width <0..3> | fx swap <on|off> | fx bass <0..18> | fx reverb <0..1> | fx reset")
+                await reply(_message_template("fx_usage"))
                 return
 
             val = parts[1].strip().lower()
@@ -2295,71 +2334,69 @@ async def _handle_chat_command(
                 try:
                     p = float(val)
                 except ValueError:
-                    await reply("用法: fx pan <-1..1>")
+                    await reply(_message_template("fx_usage"))
                     return
                 await voice.set_audio_fx(pan=max(-1.0, min(1.0, p)))
             elif sub == "width":
                 try:
                     w = float(val)
                 except ValueError:
-                    await reply("用法: fx width <0..3>")
+                    await reply(_message_template("fx_usage"))
                     return
                 await voice.set_audio_fx(width=max(0.0, min(3.0, w)))
             elif sub == "swap":
                 on = val in ("1", "true", "on", "yes", "y", "开")
                 off = val in ("0", "false", "off", "no", "n", "关")
                 if not (on or off):
-                    await reply("用法: fx swap <on|off>")
+                    await reply(_message_template("fx_usage"))
                     return
                 await voice.set_audio_fx(swap_lr=bool(on))
             elif sub == "bass":
                 try:
                     b = float(val)
                 except ValueError:
-                    await reply("用法: fx bass <0..18>")
+                    await reply(_message_template("fx_usage"))
                     return
                 await voice.set_audio_fx(bass_db=max(0.0, min(18.0, b)))
             elif sub == "reverb":
                 try:
                     m = float(val)
                 except ValueError:
-                    await reply("用法: fx reverb <0..1>")
+                    await reply(_message_template("fx_usage"))
                     return
                 await voice.set_audio_fx(reverb_mix=max(0.0, min(1.0, m)))
             else:
-                await reply("用法: fx pan <-1..1> | fx width <0..3> | fx swap <on|off> | fx bass <0..18> | fx reverb <0..1> | fx reset")
+                await reply(_message_template("fx_usage"))
                 return
 
             fx = await voice.get_audio_fx()
-            await reply(
-                f"音效已更新: pan={fx.pan:.2f} width={fx.width:.2f} swap_lr={int(fx.swap_lr)} bass_db={fx.bass_db:.1f} reverb_mix={fx.reverb_mix:.2f}"
-            )
+            await reply(_message_template("fx_updated", fx=_fx_text(fx)))
             return
 
         if cmd == "desc":
             if not arg:
-                await reply("用法: desc <内容>")
+                await reply(_message_template("desc_usage"))
                 return
             await voice.set_client_description(arg)
-            await reply("简介已更新")
+            await reply(_message_template("desc_updated"))
             return
 
         if cmd == "search":
             if not arg:
-                await reply("用法: search <关键词>")
+                await reply(_message_template("search_usage"))
                 return
             songs = _normalize_qqmusic_search_items(
                 await qqmusic.search_songs_simple(arg, limit=5, page=1)
             )
             if not songs:
-                await reply("没有找到 QQ 音乐结果")
+                await reply(_message_template("search_not_found"))
                 return
             lines: list[str] = []
             for i, song in enumerate(songs[:5], start=1):
                 lines.append(
                     f"{i}. {song['song_mid']} {song['title']} - {song['artist']}".strip(" -")
                 )
-            await reply("QQ 音乐搜索结果（可直接用 点歌/add/play + song_mid）：\n" + "\n".join(lines))
+            await reply(_message_template("search_results", items="\n".join(lines)))
             return
 
         if cmd == "play" and not arg:
@@ -2379,27 +2416,27 @@ async def _handle_chat_command(
                 session.close()
 
             if first_item_id is None:
-                await reply("播放队列为空")
+                await reply(_message_template("play_queue_empty"))
                 return
             try:
                 ok = await _play_queue_item_internal(first_item_id, requested_by=invoker_name or "ts")
             except HTTPException as exc:
                 if _should_auto_skip_unplayable_queue_item(exc):
                     await _skip_unplayable_queue_item(first_item_id, reason=str(exc.detail or ""))
-                    await reply("队首歌曲无法播放，已跳过并尝试播放下一首")
+                    await reply(_message_template("play_first_unplayable"))
                     return
                 raise
             if not ok:
                 await _skip_unplayable_queue_item(first_item_id, reason="队列歌曲已不存在或不可播放")
-                await reply("队首歌曲无法播放，已跳过并尝试播放下一首")
+                await reply(_message_template("play_first_unplayable"))
                 return
             label = f"{first_title} - {first_artist}".strip(" -")
-            await reply(f"已播放队列第一首: {label}")
+            await reply(_message_template("play_first_started", label=label))
             return
 
         if cmd in ("add", "play"):
             if not arg:
-                await reply(f"用法: {cmd} <song_mid|关键词>")
+                await reply(_message_template("add_usage", cmd=cmd))
                 return
             song_mid = _try_parse_qqmusic_song_mid(arg)
             title = ""
@@ -2414,7 +2451,7 @@ async def _handle_chat_command(
                     await qqmusic.search_songs_simple(arg, limit=1, page=1)
                 )
                 if not songs:
-                    await reply("没有找到 QQ 音乐结果")
+                    await reply(_message_template("search_not_found"))
                     return
                 first = songs[0]
                 song_mid = str(first["song_mid"])
@@ -2445,7 +2482,7 @@ async def _handle_chat_command(
             if trial:
                 extra = "(试听)"
             if cmd == "play":
-                await reply(f"立即播放: #{item_id} {song_label} {extra}\n点歌: {invoker_name}")
+                await reply(_message_template("play_now", item_id=item_id, song=song_label + (" " + extra if extra else ""), invoker=invoker_name))
                 return
 
             auto_started = False
@@ -2457,42 +2494,42 @@ async def _handle_chat_command(
                     auto_started = True
             except Exception as e:
                 action = "已置顶" if prioritize_request else "已加入队列"
-                await reply(f"{action}: #{item_id} {song_label} {extra}\n点歌: {invoker_name}\n自动播放失败: {e}")
+                await reply(_message_template("auto_play_failed", action=action, item_id=item_id, song=song_label + (" " + extra if extra else ""), invoker=invoker_name, error=e))
                 return
 
             if auto_started:
-                await reply(f"已置顶并开始播放: #{item_id} {song_label} {extra}\n点歌: {invoker_name}")
+                await reply(_message_template("prioritized_playing", item_id=item_id, song=song_label + (" " + extra if extra else ""), invoker=invoker_name))
             elif prioritize_request:
-                await reply(f"已置顶，将在下一首播放: #{item_id} {song_label} {extra}\n点歌: {invoker_name}")
+                await reply(_message_template("prioritized_next", item_id=item_id, song=song_label + (" " + extra if extra else ""), invoker=invoker_name))
             else:
-                await reply(f"已加入队列: #{item_id} {song_label} {extra}\n点歌: {invoker_name}")
+                await reply(_message_template("queued", item_id=item_id, song=song_label + (" " + extra if extra else ""), invoker=invoker_name))
 
             return
 
-        await reply("unknown command, try !help")
+        await reply(_message_template("unknown_command"))
     except HTTPException as e:
         detail = str(getattr(e, "detail", "") or "").strip()
         if detail == "admin qqmusic cookie not set":
-            await reply("QQ 音乐后台授权未配置，请在 Web 控制台“系统设置 → 音乐会员登录”中完成 QQ 音乐后台授权")
+            await reply(_message_template("qqmusic_auth_missing"))
             return
         if detail == "failed to decrypt admin qqmusic cookie":
-            await reply("QQ 音乐后台授权无法解密，请检查 TSBOT_COOKIE_KEY 是否与保存授权时一致")
+            await reply(_message_template("qqmusic_auth_decrypt_failed"))
             return
         if e.status_code == 404:
-            await reply("加载失败：歌曲不存在/已下架（无版权或资源不可用）")
+            await reply(_message_template("load_failed_not_found"))
             return
         if e.status_code == 402:
-            await reply("加载失败：需要 VIP/付费账号（已尝试试听/降码率，如仍失败请换歌）")
+            await reply(_message_template("load_failed_vip"))
             return
         if e.status_code == 403:
-            await reply("加载失败：无版权/地区限制/不可播放")
+            await reply(_message_template("load_failed_blocked"))
             return
         if detail:
-            await reply(f"error: {e.status_code}: {detail}")
+            await reply(_message_template("error_with_detail", code=e.status_code, detail=detail))
         else:
-            await reply(f"error: {e.status_code}")
+            await reply(_message_template("error_code", code=e.status_code))
     except Exception as e:
-        await reply(f"error: {e}")
+        await reply(_message_template("error_generic", error=e))
 
 
 async def _handle_playback_finished(source_url: str) -> None:
@@ -2550,6 +2587,11 @@ async def _chat_command_worker() -> None:
                         client_unique_id = str(getattr(joined, "client_unique_id", "") or "")
                         logger.info("ts3 channel join event: client=%s", client_name)
                         await _handle_channel_join(client_name, client_unique_id)
+                        continue
+
+                    if kind == "channel_occupancy":
+                        occ = ev.channel_occupancy
+                        await _handle_channel_occupancy(int(getattr(occ, "occupant_count", 0) or 0))
                         continue
 
                     if kind == "playback":

@@ -625,6 +625,7 @@ impl VoiceService for VoiceServiceImpl {
                             Some(voicev1::event::Payload::Playback(_)) => include_playback,
                             Some(voicev1::event::Payload::Log(_)) => include_log,
                             Some(voicev1::event::Payload::ChannelJoin(_)) => include_chat,
+                            Some(voicev1::event::Payload::ChannelOccupancy(_)) => include_chat,
                             None => false,
                         };
                         if ok { Some(Ok(ev)) } else { None }
@@ -1149,6 +1150,7 @@ async fn ts3_actor(
         let mut avatar_upload: Option<AvatarUploadState> = None;
         let mut conn_err: Option<String> = None;
         let mut recent_join_announce: HashMap<u32, Instant> = HashMap::new();
+        let mut last_channel_occupant_count: Option<usize> = None;
 
         let mut send_last_tick = Instant::now();
         let mut send_jitter_max_ms: u128 = 0;
@@ -1374,6 +1376,30 @@ async fn ts3_actor(
                                         }
                                     }
                                 }
+
+                                let occupant_count = con
+                                    .get_state()
+                                    .ok()
+                                    .and_then(|st| {
+                                        st.clients.get(&st.own_client).map(|own| {
+                                            st.clients
+                                                .values()
+                                                .filter(|c| c.id != st.own_client && c.channel == own.channel)
+                                                .count()
+                                        })
+                                    })
+                                    .unwrap_or(0);
+                                if last_channel_occupant_count != Some(occupant_count) {
+                                    last_channel_occupant_count = Some(occupant_count);
+                                    let _ = events_tx.send(voicev1::Event {
+                                        unix_ms: now_unix_ms(),
+                                        payload: Some(voicev1::event::Payload::ChannelOccupancy(
+                                            voicev1::ChannelOccupancyEvent {
+                                                occupant_count: occupant_count as i32,
+                                            },
+                                        )),
+                                    });
+                                }
                             }
 
                             Some(Some(Ok(StreamItem::FiletransferFailed(h, e)))) => {
@@ -1516,14 +1542,20 @@ async fn ts3_actor(
             );
         }
 
-        if let Err(e) = con.disconnect(DisconnectOptions::new()) {
-            emit_log(&events_tx, 3, format!("ts3 disconnect failed: {e}"));
-        }
+        if conn_err.is_none() {
+            if let Err(e) = con.disconnect(DisconnectOptions::new()) {
+                emit_log(&events_tx, 3, format!("ts3 disconnect failed: {e}"));
+            }
 
-        let drain = async {
-            con.events().for_each(|_| futures::future::ready(())).await;
-        };
-        let _ = tokio::time::timeout(Duration::from_millis(500), drain).await;
+            let drain = async {
+                con.events().for_each(|_| futures::future::ready(())).await;
+            };
+            let _ = tokio::time::timeout(Duration::from_millis(500), drain).await;
+        }
+        // On a stream error the connection state may hold a completed connect
+        // future; polling it again (even just to drain) panics in tsclientlib
+        // with "async fn resumed after completion". Drop it and let the outer
+        // loop reconnect with a fresh Connection instead.
 
         if shutdown_token.is_cancelled() {
             break;

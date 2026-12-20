@@ -65,6 +65,7 @@ const GROUPS = [
   ['teamspeak', 'TeamSpeak 配置'],
   ['serverquery', 'ServerQuery 兼容'],
   ['access', '外部 api'],
+  ['messages', '消息模板'],
   ['logs', '日志'],
   ['updates', '版本与更新'],
 ] as const

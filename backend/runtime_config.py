@@ -16,6 +16,7 @@ from .crypto import decrypt_text, encrypt_text
 from .models import AppSetting
 from .logger import reconfigure_logger
 from .managed_assets import asset_path, assets_payload, ASSET_BY_KEY, voice_avatar_config_path
+from .message_templates import MESSAGE_TEMPLATES
 
 
 SettingType = Literal["string", "integer", "boolean", "secret", "password", "url", "select", "multiline"]
@@ -58,6 +59,7 @@ DEFINITIONS: tuple[SettingDefinition, ...] = (
     SettingDefinition("voice.description_title", "teamspeak", "客户端简介标题", type="multiline", env="TSBOT_TS3_CLIENT_DESCRIPTION_TITLE", default="Yumi TSBot", restart="voice", backend_attr="voice_description_title"),
     SettingDefinition("voice.description_intro", "teamspeak", "客户端简介正文", type="multiline", env="TSBOT_TS3_CLIENT_DESCRIPTION_INTRO", default="TeamSpeak 音乐机器人\\n支持 QQ 音乐", restart="voice", backend_attr="voice_description_intro"),
     SettingDefinition("voice.channel_welcome_message", "teamspeak", "进频道欢迎语", type="multiline", default="", help="有人进入机器人所在频道时自动发送；留空则关闭。支持 {name} 占位符（入场者昵称）。"),
+    SettingDefinition("voice.channel_auto_play", "teamspeak", "有人进频道自动随机播放", type="boolean", default=True, help="有人进入机器人所在频道且当前空闲时，自动开启随机播放并播放当前队列；频道无人时自动停止。"),
     SettingDefinition("voice.serverquery_user", "serverquery", "ServerQuery 用户名", env="TSBOT_TS3_SERVERQUERY_USER", restart="voice"),
     SettingDefinition("voice.serverquery_password", "serverquery", "ServerQuery 密码", type="password", env="TSBOT_TS3_SERVERQUERY_PASSWORD", sensitive=True, restart="voice"),
     SettingDefinition("voice.serverquery_host", "serverquery", "ServerQuery 主机", env="TSBOT_TS3_SERVERQUERY_HOST", restart="voice"),
@@ -68,6 +70,13 @@ DEFINITIONS: tuple[SettingDefinition, ...] = (
     SettingDefinition("voice.state_file", "backend", "播放状态文件", env="TSBOT_VOICE_STATE_FILE", default="./logs/voice_state.json", restart="voice"),
 )
 
+
+DEFINITIONS = DEFINITIONS + tuple(
+    SettingDefinition(
+        f"messages.{name}", "messages", label, type="multiline", default=default, help=help_text,
+    )
+    for name, label, default, help_text in MESSAGE_TEMPLATES
+)
 
 DEFINITION_BY_KEY = {definition.key: definition for definition in DEFINITIONS}
 PENDING_EFFECTS_KEY = "__runtime.pending_effects"
