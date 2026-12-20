@@ -1897,7 +1897,7 @@ async def _enqueue_qqmusic_song(
         session.close()
 
 
-def _channel_welcome_text(client_name: str, client_unique_id: str = "") -> str:
+def _channel_welcome_text(client_name: str, client_unique_id: str = "", *, now_playing: str = "") -> str:
     session = new_session()
     try:
         template = str(get_value(session, DEFINITION_BY_KEY["voice.channel_welcome_message"]) or "").strip()
@@ -1905,11 +1905,31 @@ def _channel_welcome_text(client_name: str, client_unique_id: str = "") -> str:
         session.close()
     if not template:
         return ""
-    return template.replace("{name}", client_name or "新朋友").replace("{uid}", client_unique_id)
+    return (
+        template.replace("{name}", client_name or "新朋友")
+        .replace("{uid}", client_unique_id)
+        .replace("{now_playing}", now_playing or "暂无播放")
+    )
+
+
+async def _channel_now_playing_text() -> str:
+    try:
+        st = await voice.get_status()
+    except Exception:
+        return ""
+    title = str(getattr(st, "now_playing_title", "") or "").strip()
+    if not title:
+        return ""
+    artist = (_current_artist or "").strip()
+    text = f"{title} - {artist}" if artist else title
+    if str(getattr(st, "state", "") or "").strip().upper() == "STATE_PAUSED":
+        text += "（已暂停）"
+    return text
 
 
 async def _handle_channel_join(client_name: str, client_unique_id: str = "") -> None:
-    text = _channel_welcome_text(client_name, client_unique_id)
+    now_playing = await _channel_now_playing_text()
+    text = _channel_welcome_text(client_name, client_unique_id, now_playing=now_playing)
     if not text:
         return
     try:
