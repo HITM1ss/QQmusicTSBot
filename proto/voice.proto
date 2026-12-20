@@ -109,7 +109,15 @@ message Event {
     ChatEvent chat = 2;
     PlaybackEvent playback = 3;
     LogEvent log = 4;
+    ChannelJoinEvent channel_join = 5;
   }
+}
+
+message ChannelJoinEvent {
+  string client_unique_id = 1;
+  string client_name = 2;
+  int32 client_id = 3;
+  int32 channel_id = 4;
 }
 
 message ChatEvent {

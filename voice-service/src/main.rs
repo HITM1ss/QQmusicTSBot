@@ -41,6 +41,9 @@ use voicev1::voice_service_server::{VoiceService, VoiceServiceServer};
 static DIRECT_DESCRIPTION_UPDATE_WARNED: AtomicBool = AtomicBool::new(false);
 static CONFIG_RESTART_REQUESTED: AtomicBool = AtomicBool::new(false);
 
+const FIRST_PCM_TIMEOUT: Duration = Duration::from_secs(5);
+const NO_PCM_ERROR: &str = "no pcm received from ffmpeg";
+
 #[derive(Default)]
 struct SharedStatus {
     state: i32,
@@ -621,6 +624,7 @@ impl VoiceService for VoiceServiceImpl {
                             Some(voicev1::event::Payload::Chat(_)) => include_chat,
                             Some(voicev1::event::Payload::Playback(_)) => include_playback,
                             Some(voicev1::event::Payload::Log(_)) => include_log,
+                            Some(voicev1::event::Payload::ChannelJoin(_)) => include_chat,
                             None => false,
                         };
                         if ok { Some(Ok(ev)) } else { None }
@@ -1144,6 +1148,7 @@ async fn ts3_actor(
         let mut last_muted_warn = Instant::now() - Duration::from_secs(60);
         let mut avatar_upload: Option<AvatarUploadState> = None;
         let mut conn_err: Option<String> = None;
+        let mut recent_join_announce: HashMap<u32, Instant> = HashMap::new();
 
         let mut send_last_tick = Instant::now();
         let mut send_jitter_max_ms: u128 = 0;
@@ -1180,6 +1185,7 @@ async fn ts3_actor(
 
                         match next_item {
                             Some(Some(Ok(StreamItem::BookEvents(evts)))) => {
+                                let initial_book_events = !logged_connected;
                                 if !logged_connected {
                                     logged_connected = true;
                                     emit_log(&events_tx, 2, "ts3 connected");
@@ -1230,6 +1236,59 @@ async fn ts3_actor(
                                 }
 
                                 for e in evts {
+                                    // Someone joined or moved into the bot's channel: notify the backend.
+                                    let joined_client_id = if initial_book_events {
+                                        None
+                                    } else {
+                                        match &e {
+                                            events::Event::PropertyChanged {
+                                                id: events::PropertyId::ClientChannel(client_id),
+                                                extra,
+                                                ..
+                                            } if !matches!(&extra.reason, Some(tsclientlib::Reason::Subscription)) => Some(*client_id),
+                                            events::Event::PropertyAdded {
+                                                id: events::PropertyId::Client(client_id),
+                                                extra,
+                                                ..
+                                            } if !matches!(&extra.reason, Some(tsclientlib::Reason::Subscription)) => Some(*client_id),
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(joined_client_id) = joined_client_id {
+                                        if let Ok(st) = con.get_state() {
+                                            if joined_client_id != st.own_client {
+                                                if let (Some(joined), Some(own_client)) = (
+                                                    st.clients.get(&joined_client_id),
+                                                    st.clients.get(&st.own_client),
+                                                ) {
+                                                    let now = Instant::now();
+                                                    let joined_key = joined_client_id.0 as u32;
+                                                    let recently_announced = recent_join_announce
+                                                        .get(&joined_key)
+                                                        .map(|at| now.duration_since(*at) < Duration::from_secs(5))
+                                                        .unwrap_or(false);
+                                                    if joined.channel == own_client.channel && !recently_announced {
+                                                        recent_join_announce.insert(joined_key, now);
+                                                        let uid = joined
+                                                            .uid
+                                                            .as_ref()
+                                                            .map(|u| u.as_ref().to_string())
+                                                            .unwrap_or_default();
+                                                        let _ = events_tx.send(voicev1::Event {
+                                                            unix_ms: now_unix_ms(),
+                                                            payload: Some(voicev1::event::Payload::ChannelJoin(voicev1::ChannelJoinEvent {
+                                                                client_unique_id: uid,
+                                                                client_name: joined.name.clone(),
+                                                                client_id: joined.id.0 as i32,
+                                                                channel_id: joined.channel.0 as i32,
+                                                            })),
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     if let events::Event::Message { target, invoker, message } = e {
                                         let mode = match target {
                                             MessageTarget::Client(_) | MessageTarget::Poke(_) => 1,
@@ -1495,6 +1554,40 @@ async fn playback_loop(
     source_url: String,
     start_time_s: f64,
     ts3_audio_tx: mpsc::Sender<OutPacket>,
+    paused_rx: watch::Receiver<bool>,
+    cancel: CancellationToken,
+    status: Arc<Mutex<SharedStatus>>,
+) -> Result<()> {
+    // A transient slow source can miss the first-PCM deadline once. Retry once
+    // with a fresh ffmpeg process and a fresh timeout before reporting failure.
+    let mut attempt = 1u8;
+    loop {
+        let result = playback_loop_once(
+            source_url.clone(),
+            start_time_s,
+            ts3_audio_tx.clone(),
+            paused_rx.clone(),
+            cancel.clone(),
+            status.clone(),
+        )
+        .await;
+        if attempt == 1 && !cancel.is_cancelled() {
+            if let Err(e) = &result {
+                if e.to_string() == NO_PCM_ERROR {
+                    warn!(error = %e, attempt, "no pcm received from ffmpeg; retrying playback once");
+                    attempt += 1;
+                    continue;
+                }
+            }
+        }
+        return result;
+    }
+}
+
+async fn playback_loop_once(
+    source_url: String,
+    start_time_s: f64,
+    ts3_audio_tx: mpsc::Sender<OutPacket>,
     mut paused_rx: watch::Receiver<bool>,
     cancel: CancellationToken,
     status: Arc<Mutex<SharedStatus>>,
@@ -1679,8 +1772,8 @@ async fn playback_loop(
             if !pcm_buf.is_empty() {
                 logged_first_pcm = true;
                 info!(source_url = %source_url, first_pcm_ms = %playback_started.elapsed().as_millis(), "first pcm frame received");
-            } else if playback_started.elapsed() >= Duration::from_secs(5) {
-                return Err(anyhow!("no pcm received from ffmpeg"));
+            } else if playback_started.elapsed() >= FIRST_PCM_TIMEOUT {
+                return Err(anyhow!(NO_PCM_ERROR));
             }
         }
 

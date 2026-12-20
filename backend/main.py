@@ -1891,6 +1891,27 @@ async def _enqueue_qqmusic_song(
         session.close()
 
 
+def _channel_welcome_text(client_name: str, client_unique_id: str = "") -> str:
+    session = new_session()
+    try:
+        template = str(get_value(session, DEFINITION_BY_KEY["voice.channel_welcome_message"]) or "").strip()
+    finally:
+        session.close()
+    if not template:
+        return ""
+    return template.replace("{name}", client_name or "新朋友").replace("{uid}", client_unique_id)
+
+
+async def _handle_channel_join(client_name: str, client_unique_id: str = "") -> None:
+    text = _channel_welcome_text(client_name, client_unique_id)
+    if not text:
+        return
+    try:
+        await voice.send_notice(text, target_mode=2)
+    except Exception:
+        logger.exception("channel join: failed to send welcome message")
+
+
 async def _handle_chat_command(
     invoker_name: str,
     message: str,
@@ -2521,6 +2542,14 @@ async def _chat_command_worker() -> None:
                             target_mode=int(getattr(chat, "target_mode", 2) or 2),
                             invoker_unique_id=str(getattr(chat, "invoker_unique_id", "") or ""),
                         )
+                        continue
+
+                    if kind == "channel_join":
+                        joined = ev.channel_join
+                        client_name = str(getattr(joined, "client_name", "") or "")
+                        client_unique_id = str(getattr(joined, "client_unique_id", "") or "")
+                        logger.info("ts3 channel join event: client=%s", client_name)
+                        await _handle_channel_join(client_name, client_unique_id)
                         continue
 
                     if kind == "playback":
