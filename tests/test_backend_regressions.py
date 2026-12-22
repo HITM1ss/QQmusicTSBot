@@ -446,7 +446,10 @@ class ExternalQQMusicDefaultTests(unittest.IsolatedAsyncioTestCase):
                 }
             }
         }
-        with patch.object(main.qqmusic, "search_with_keyword", AsyncMock(return_value=raw)) as search:
+        with (
+            patch.object(main, "_refresh_qqmusic_cookie"),
+            patch.object(main.qqmusic, "search_with_keyword", AsyncMock(return_value=raw)) as search,
+        ):
             result = await main.qqmusic_search_playlists("测试", limit=5, page=2)
 
         search.assert_awaited_once_with("测试", search_type=3, result_num=5, page_num=2)

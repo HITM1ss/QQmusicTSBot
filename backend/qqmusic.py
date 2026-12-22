@@ -173,15 +173,95 @@ class QQMusicClient:
             headers
         )
 
+    _PLAYLIST_PAGE_SIZE = 1000
+    _PLAYLIST_MAX_PAGES = 50
+
+    @staticmethod
+    def _coerce_int(value: Any) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+
     async def get_song_list(self, category_id: str) -> dict[str, Any]:
         """
-        获取歌单歌曲信息
-        
+        获取歌单信息与完整歌曲列表（QQ 音乐 musicu.fcg 新接口）
+
         Args:
             category_id: 歌单 ID
         """
-        url = f"https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&nosign=1&disstid={category_id}&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=GB2312&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0"
-        return await self._get(url)
+        raw_id = str(category_id or "").strip()
+        disstid: int | str = int(raw_id) if raw_id.isdigit() else raw_id
+        songs: list[dict[str, Any]] = []
+        seen_mids: set[str] = set()
+        dirinfo: dict[str, Any] = {}
+        song_begin = 0
+        for _ in range(self._PLAYLIST_MAX_PAGES):
+            body = {
+                "comm": {"ct": 24, "cv": 0},
+                "req": {
+                    "module": "music.srfDissInfo.aiDissInfo",
+                    "method": "uniform_get_Dissinfo",
+                    "param": {
+                        "disstid": disstid,
+                        "enc_host_uin": "",
+                        "tag": 1,
+                        "userinfo": 1,
+                        "song_begin": song_begin,
+                        "song_num": self._PLAYLIST_PAGE_SIZE,
+                        "get_count": 1,
+                    },
+                },
+            }
+            raw = await self._post("https://u.y.qq.com/cgi-bin/musicu.fcg", json.dumps(body))
+            data = ((raw or {}).get("req") or {}).get("data") or {}
+            if not isinstance(data, dict):
+                break
+            if not dirinfo:
+                dirinfo = data.get("dirinfo") if isinstance(data.get("dirinfo"), dict) else {}
+                code = data.get("code")
+                if code not in (0, None) or not str(dirinfo.get("title") or "").strip():
+                    return {
+                        "code": code if isinstance(code, int) else 0,
+                        "subcode": data.get("subcode") or 0,
+                        "cdlist": [],
+                    }
+            page_songs = data.get("songlist")
+            if not isinstance(page_songs, list):
+                page_songs = []
+            page_songs = [song for song in page_songs if isinstance(song, dict)]
+            if not page_songs:
+                break
+            song_begin += len(page_songs)
+            added = 0
+            for song in page_songs:
+                mid = str(song.get("mid") or song.get("songmid") or "").strip()
+                if not mid or mid in seen_mids:
+                    continue
+                seen_mids.add(mid)
+                songs.append(song)
+                added += 1
+            if not added:
+                break
+            total_song_num = self._coerce_int(data.get("total_song_num")) or self._coerce_int(dirinfo.get("songnum"))
+            if not data.get("hasmore") or (total_song_num > 0 and len(songs) >= total_song_num):
+                break
+        if not dirinfo:
+            return {"code": 0, "subcode": 0, "cdlist": []}
+        creator = dirinfo.get("creator") if isinstance(dirinfo.get("creator"), dict) else {}
+        create_time = self._coerce_int(dirinfo.get("ctime"))
+        playlist = {
+            "disstid": str(dirinfo.get("id") or raw_id),
+            "dissname": str(dirinfo.get("title") or "").strip(),
+            "logo": str(dirinfo.get("picurl") or dirinfo.get("picurl2") or "").strip(),
+            "listennum": self._coerce_int(dirinfo.get("listennum")),
+            "nickname": str(dirinfo.get("host_nick") or creator.get("nick") or "").strip(),
+            "desc": str(dirinfo.get("desc") or "").strip(),
+            "create_time": create_time * 1000 if create_time > 1 else 0,
+            "songnum": self._coerce_int(dirinfo.get("songnum")) or len(songs),
+            "songlist": songs,
+        }
+        return {"code": 0, "subcode": 0, "cdlist": [playlist]}
 
     async def get_song_list_name(self, category_id: str) -> dict[str, Any]:
         """

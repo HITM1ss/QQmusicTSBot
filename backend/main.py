@@ -1607,6 +1607,19 @@ def _get_admin_qqmusic_cookie(session: Session) -> str:
     return cookie
 
 
+def _refresh_qqmusic_cookie() -> None:
+    """Prefer the saved administrator cookie for QQ Music requests."""
+    session = new_session()
+    try:
+        try:
+            cookie = _get_admin_qqmusic_cookie(session)
+        except Exception:
+            return
+    finally:
+        session.close()
+    qqmusic.set_cookie(cookie)
+
+
 def _require_admin_token(request: Request) -> None:
     session = new_session()
     try:
@@ -2170,6 +2183,7 @@ async def _handle_chat_command(
             if not arg:
                 await reply(_message_template("playlist_usage"))
                 return
+            _refresh_qqmusic_cookie()
             raw = await qqmusic.search_with_keyword(arg, search_type=3, result_num=5, page_num=1)
             playlists = _extract_qqmusic_playlist_search_items(raw)
             if not playlists:
@@ -3567,6 +3581,7 @@ async def qqmusic_search_songs(keywords: str, limit: int = 50, page: int = 1) ->
 @app.get("/qqmusic/search/playlists")
 async def qqmusic_search_playlists(keywords: str, limit: int = 30, page: int = 1) -> dict:
     """QQ 音乐歌单搜索（返回稳定的前端结构）。"""
+    _refresh_qqmusic_cookie()
     query = (keywords or "").strip()
     if not query:
         raise HTTPException(status_code=400, detail="keywords is empty")
@@ -3619,6 +3634,7 @@ async def qqmusic_song_lyric(song_mid: str, parse: bool = False) -> dict:
 @app.get("/qqmusic/playlist/{playlist_id}")
 async def qqmusic_playlist_detail(playlist_id: str) -> dict:
     """获取QQ音乐歌单详情"""
+    _refresh_qqmusic_cookie()
     try:
         data = await qqmusic.get_song_list(playlist_id)
         return data
@@ -3629,6 +3645,7 @@ async def qqmusic_playlist_detail(playlist_id: str) -> dict:
 @app.get("/qqmusic/playlist/{playlist_id}/songs")
 async def qqmusic_playlist_songs(playlist_id: str) -> dict:
     """获取QQ音乐歌单歌曲列表（简化版）"""
+    _refresh_qqmusic_cookie()
     try:
         songs = await qqmusic.get_song_list_simple(playlist_id)
         return {"songs": songs}
@@ -3639,6 +3656,7 @@ async def qqmusic_playlist_songs(playlist_id: str) -> dict:
 @app.get("/qqmusic/playlist/{playlist_id}/name")
 async def qqmusic_playlist_name(playlist_id: str) -> dict:
     """获取QQ音乐歌单名称"""
+    _refresh_qqmusic_cookie()
     try:
         name = await qqmusic.get_song_list_name_simple(playlist_id)
         return {"name": name}
