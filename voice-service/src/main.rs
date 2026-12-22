@@ -1333,6 +1333,31 @@ async fn ts3_actor(
                                         });
                                     }
                                 }
+
+                                // Keep the backend's channel occupancy in sync for joins, leaves and moves.
+                                let occupant_count = con
+                                    .get_state()
+                                    .ok()
+                                    .and_then(|st| {
+                                        st.clients.get(&st.own_client).map(|own| {
+                                            st.clients
+                                                .values()
+                                                .filter(|c| c.id != st.own_client && c.channel == own.channel)
+                                                .count()
+                                        })
+                                    })
+                                    .unwrap_or(0);
+                                if last_channel_occupant_count != Some(occupant_count) {
+                                    last_channel_occupant_count = Some(occupant_count);
+                                    let _ = events_tx.send(voicev1::Event {
+                                        unix_ms: now_unix_ms(),
+                                        payload: Some(voicev1::event::Payload::ChannelOccupancy(
+                                            voicev1::ChannelOccupancyEvent {
+                                                occupant_count: occupant_count as i32,
+                                            },
+                                        )),
+                                    });
+                                }
                             }
 
                             Some(Some(Ok(StreamItem::FileUpload(h, r)))) => {
@@ -1375,30 +1400,6 @@ async fn ts3_actor(
                                             }
                                         }
                                     }
-                                }
-
-                                let occupant_count = con
-                                    .get_state()
-                                    .ok()
-                                    .and_then(|st| {
-                                        st.clients.get(&st.own_client).map(|own| {
-                                            st.clients
-                                                .values()
-                                                .filter(|c| c.id != st.own_client && c.channel == own.channel)
-                                                .count()
-                                        })
-                                    })
-                                    .unwrap_or(0);
-                                if last_channel_occupant_count != Some(occupant_count) {
-                                    last_channel_occupant_count = Some(occupant_count);
-                                    let _ = events_tx.send(voicev1::Event {
-                                        unix_ms: now_unix_ms(),
-                                        payload: Some(voicev1::event::Payload::ChannelOccupancy(
-                                            voicev1::ChannelOccupancyEvent {
-                                                occupant_count: occupant_count as i32,
-                                            },
-                                        )),
-                                    });
                                 }
                             }
 
