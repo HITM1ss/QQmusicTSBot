@@ -18,6 +18,7 @@ name: Docker Publish
       - 'docker/**'
       - 'scripts/compose-updater.py'
       - 'scripts/install-updater.sh'
+      - 'scripts/release_notes.py'
       - 'README.md'
       - 'README.en.md'
       - 'HOWTOSTART.md'
@@ -48,6 +49,7 @@ name: Docker Publish
       - 'docker/**'
       - 'scripts/compose-updater.py'
       - 'scripts/install-updater.sh'
+      - 'scripts/release_notes.py'
       - 'README.md'
       - 'README.en.md'
       - 'HOWTOSTART.md'
@@ -92,6 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_tag: ${{ steps.version.outputs.release_tag }}
+      previous_tag: ${{ steps.version.outputs.previous_tag }}
       should_release: ${{ steps.version.outputs.should_release }}
 
     steps:
@@ -108,12 +111,14 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           release_tag=""
+          previous_tag=""
           should_release=false
 
           if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ] && { [ "$REF_NAME" = "main" ] || [ "$REF_NAME" = "master" ]; }; then
             latest_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
             if [[ "$latest_tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
               release_tag="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+              previous_tag="$latest_tag"
             else
               release_tag="v0.1.0"
             fi
@@ -121,10 +126,12 @@ jobs:
           elif [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ] && [[ "$REF_NAME" == v* ]]; then
             # Preserve manually created v* releases.
             release_tag="$REF_NAME"
+            previous_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | { grep -vxF "$release_tag" || true; } | head -n 1)"
             should_release=true
           fi
 
           echo "release_tag=${release_tag}" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=${previous_tag}" >> "$GITHUB_OUTPUT"
           echo "should_release=${should_release}" >> "$GITHUB_OUTPUT"
 
   publish:
@@ -240,6 +247,9 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          # Release notes are generated from the commits since the previous release tag.
+          fetch-depth: 0
 
       - name: Compute package metadata
         id: pkg
@@ -322,6 +332,17 @@ jobs:
             dist/SHA256SUMS.txt
           retention-days: 14
 
+      - name: Generate release notes
+        if: needs.prepare_release.outputs.should_release == 'true'
+        env:
+          RELEASE_TAG: ${{ needs.prepare_release.outputs.release_tag }}
+          PREVIOUS_TAG: ${{ needs.prepare_release.outputs.previous_tag }}
+        run: |
+          python3 scripts/release_notes.py \
+            --version "$RELEASE_TAG" \
+            --previous-tag "$PREVIOUS_TAG" \
+            --output dist/release-notes.md
+
       - name: Create Git tag and GitHub Release
         if: needs.prepare_release.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
@@ -329,7 +350,7 @@ jobs:
           tag_name: ${{ needs.prepare_release.outputs.release_tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ needs.prepare_release.outputs.release_tag }}
+          body_path: dist/release-notes.md
           files: |
             dist/${{ steps.pkg.outputs.archive }}
             dist/SHA256SUMS.txt
-          generate_release_notes: true
