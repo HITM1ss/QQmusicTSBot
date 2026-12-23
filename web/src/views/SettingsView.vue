@@ -62,7 +62,7 @@ const GROUPS = [
   ['web', 'Web 配置'],
   ['backend', 'Voice 服务'],
   ['authorization', '音乐会员登录'],
-  ['teamspeak', 'TeamSpeak 配置'],
+  ['teamspeak', 'MusicBot 设置'],
   ['serverquery', 'ServerQuery 兼容'],
   ['access', '外部 api'],
   ['messages', '消息模板'],
