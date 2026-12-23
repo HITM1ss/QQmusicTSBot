@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authState, isAdmin, logout } from './auth'
 import MusicPlayer from './components/MusicPlayer.vue'
+import SettingsSidebar from './components/SettingsSidebar.vue'
 import SidebarNavigation from './components/SidebarNavigation.vue'
 import { appConfig } from './appConfig'
 import { applyTheme, getInitialTheme } from './theme'
@@ -29,6 +30,13 @@ const router = useRouter()
 const sessionError = ref('')
 const isLyricsRoute = computed(() => route.name === 'lyrics' || route.path.startsWith('/lyrics'))
 const isAuthRoute = computed(() => Boolean(route.meta.authPage))
+const isSettingsRoute = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
+const lastNonSettingsPath = ref('/search')
+
+watch(() => route.fullPath, path => {
+  if (!path.startsWith('/settings')) lastNonSettingsPath.value = path
+}, { immediate: true })
+watch(isSettingsRoute, active => { sidebarOpen.value = active }, { immediate: true })
 
 async function signOut() {
   sessionError.value = ''
@@ -47,6 +55,11 @@ function toggleSidebar() {
 function toggleTheme() {
   themeMode.value = isDarkMode.value ? 'light' : 'dark'
   applyTheme(themeMode.value)
+}
+
+function leaveSettings() {
+  sidebarOpen.value = false
+  void router.push(lastNonSettingsPath.value)
 }
 </script>
 
@@ -80,7 +93,8 @@ function toggleTheme() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         ]"
       >
-        <div class="flex flex-col h-full">
+        <div class="relative flex h-full flex-col overflow-hidden">
+          <div :inert="isSettingsRoute" class="flex h-full flex-col">
           <!-- Logo/Brand -->
           <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100">
             <div class="flex items-center gap-3">
@@ -122,6 +136,10 @@ function toggleTheme() {
             </button>
             <p v-if="sessionError" class="px-3 text-xs text-red-600" role="alert">{{ sessionError }}</p>
           </div>
+          </div>
+          <Transition name="settings-sidebar">
+            <SettingsSidebar v-if="isSettingsRoute" @back="leaveSettings" />
+          </Transition>
         </div>
       </aside>
       

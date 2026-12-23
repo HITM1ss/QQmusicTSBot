@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bot, Check, Eye, EyeOff, FileText, Image as ImageIcon, KeyRound, LogOut, RefreshCw, Save, ServerCog, Trash2, Upload } from 'lucide-vue-next'
 import { apiDelete, apiGet, apiPut, apiPutFile, apiUrl } from '../api'
@@ -8,6 +8,7 @@ import { appConfig, loadAppBranding } from '../appConfig'
 import FloatingToast from '../components/FloatingToast.vue'
 import CookieView from './CookieView.vue'
 import UpdatePanel from '../components/UpdatePanel.vue'
+import { activeSettingsGroup, normalizeSettingsGroup, SETTINGS_GROUPS } from '../settingsGroups'
 
 interface SettingField {
   key: string
@@ -58,29 +59,11 @@ interface LogPayload {
   message: string
 }
 
-const GROUPS = [
-  ['web', 'Web 配置'],
-  ['backend', 'Voice 服务'],
-  ['authorization', '音乐会员登录'],
-  ['teamspeak', 'MusicBot 设置'],
-  ['serverquery', 'ServerQuery 兼容'],
-  ['access', '外部 api'],
-  ['messages', '消息模板'],
-  ['logs', '日志'],
-  ['updates', '版本与更新'],
-] as const
-
-const GROUP_ALIASES: Record<string, string> = {
-  description: 'teamspeak',
-  voice: 'backend',
-}
-
 const router = useRouter()
 const route = useRoute()
 const payload = ref<SettingsPayload | null>(null)
-const rawRequestedGroup = String(route.query.group || '')
-const requestedGroup = GROUP_ALIASES[rawRequestedGroup] || rawRequestedGroup
-const activeGroup = ref(GROUPS.some((group) => group[0] === requestedGroup) ? requestedGroup : 'web')
+const activeGroup = activeSettingsGroup
+activeGroup.value = normalizeSettingsGroup(route.query.group)
 const draft = ref<Record<string, any>>({})
 const revealed = ref<Record<string, boolean>>({})
 const assetBusy = ref<Record<string, boolean>>({})
@@ -311,13 +294,12 @@ function clearSecret(field: SettingField) {
   field.configured = false
 }
 
-function selectGroup(group: string) {
-  activeGroup.value = group
+watch(activeGroup, (group) => {
   error.value = ''
   if (group === 'logs') {
     void loadLogs()
   }
-}
+})
 
 async function signOut() {
   await logout()
@@ -361,25 +343,13 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div class="flex-1 min-h-0 flex flex-col md:flex-row">
-      <nav class="theme-settings-nav shrink-0 bg-white border-b md:border-b-0 md:border-r border-gray-200 md:w-56 p-3 overflow-x-auto overflow-y-hidden md:overflow-x-hidden md:overflow-y-auto flex md:block gap-1">
-        <button
-          v-for="group in GROUPS"
-          :key="group[0]"
-          type="button"
-          :class="['whitespace-nowrap w-auto md:w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors', activeGroup === group[0] ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-gray-100']"
-          @click="selectGroup(group[0])"
-        >
-          {{ group[1] }}
-        </button>
-      </nav>
-
+    <div class="flex-1 min-h-0 flex flex-col">
       <main class="theme-settings-workspace flex-1 min-h-0 min-w-0 overflow-y-auto px-4 md:px-8 py-6 pb-8">
         <div class="max-w-3xl mx-auto">
           <div v-if="loading" class="py-20 text-center text-gray-500">正在加载配置...</div>
           <template v-else-if="payload">
             <div class="flex items-center justify-between mb-6">
-              <h2 class="text-lg font-semibold text-gray-900">{{ GROUPS.find((item) => item[0] === activeGroup)?.[1] }}</h2>
+              <h2 class="text-lg font-semibold text-gray-900">{{ SETTINGS_GROUPS.find((item) => item.key === activeGroup)?.label }}</h2>
               <span v-if="activeNeedsVoiceRestart" class="theme-settings-restart text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200">应用时自动重启 Voice</span>
             </div>
 
