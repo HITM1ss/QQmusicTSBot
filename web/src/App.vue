@@ -93,8 +93,7 @@ function leaveSettings() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         ]"
       >
-        <div class="relative flex h-full flex-col overflow-hidden">
-          <div :inert="isSettingsRoute" class="flex h-full flex-col">
+        <div class="flex h-full flex-col overflow-hidden">
           <!-- Logo/Brand -->
           <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100">
             <div class="flex items-center gap-3">
@@ -111,35 +110,38 @@ function leaveSettings() {
             </button>
           </div>
           
-          <!-- Navigation -->
-          <SidebarNavigation />
-          
-          <!-- User/Settings Footer -->
-          <div class="theme-sidebar-footer p-4 border-t border-gray-100 bg-gray-50/50">
-            <p class="px-3 mb-2 text-xs text-gray-500">{{ isAdmin ? `管理员 · ${authState.username}` : '访客点歌' }}</p>
-            <RouterLink 
-              v-if="isAdmin"
-              to="/settings"
-              class="nav-item"
-              active-class="nav-item-active"
-            >
-              <Settings :size="20" />
-              <span>设置</span>
-            </RouterLink>
-            <RouterLink v-else to="/login" class="nav-item">
-              <LogIn :size="20" />
-              <span>管理员登录</span>
-            </RouterLink>
-            <button type="button" class="nav-item w-full" @click="signOut">
-              <LogOut :size="20" />
-              <span>{{ isAdmin ? '退出登录' : '退出访客' }}</span>
-            </button>
-            <p v-if="sessionError" class="px-3 text-xs text-red-600" role="alert">{{ sessionError }}</p>
+          <div class="relative flex-1 min-h-0 overflow-hidden">
+            <div :inert="isSettingsRoute" class="flex h-full flex-col">
+              <!-- Navigation -->
+              <SidebarNavigation />
+
+              <!-- User/Settings Footer -->
+              <div class="theme-sidebar-footer p-4 border-t border-gray-100 bg-gray-50/50">
+                <p class="px-3 mb-2 text-xs text-gray-500">{{ isAdmin ? `管理员 · ${authState.username}` : '访客点歌' }}</p>
+                <RouterLink
+                  v-if="isAdmin"
+                  to="/settings"
+                  class="nav-item"
+                  active-class="nav-item-active"
+                >
+                  <Settings :size="20" />
+                  <span>设置</span>
+                </RouterLink>
+                <RouterLink v-else to="/login" class="nav-item">
+                  <LogIn :size="20" />
+                  <span>管理员登录</span>
+                </RouterLink>
+                <button type="button" class="nav-item w-full" @click="signOut">
+                  <LogOut :size="20" />
+                  <span>{{ isAdmin ? '退出登录' : '退出访客' }}</span>
+                </button>
+                <p v-if="sessionError" class="px-3 text-xs text-red-600" role="alert">{{ sessionError }}</p>
+              </div>
+            </div>
+            <Transition name="settings-sidebar">
+              <SettingsSidebar v-if="isSettingsRoute" @back="leaveSettings" />
+            </Transition>
           </div>
-          </div>
-          <Transition name="settings-sidebar">
-            <SettingsSidebar v-if="isSettingsRoute" @back="leaveSettings" />
-          </Transition>
         </div>
       </aside>
       
