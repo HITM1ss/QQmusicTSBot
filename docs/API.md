@@ -851,11 +851,13 @@ curl -X POST "http://127.0.0.1:8009/external/queue" \
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/admin/version` | 后端构建版本和提交号 |
-| `GET` | `/admin/update/check` | 查询最新稳定 Release，比较后端版本 |
+| `GET` | `/admin/update/check` | 查询最新稳定 Release，比较后端版本，并返回 Release 正文更新说明（`latest.notes`） |
 | `GET` | `/admin/update/status` | 宿主机更新服务的可用性和持久化进度 |
 | `POST` | `/admin/update` | 提交已检查的版本，JSON 为 `{"version":"vX.Y.Z"}` |
 
 前端版本来自独立构建产物，不通过后端推测。开发版、降级、重复请求、未启用宿主机服务或最新 Release 已变化时，不会提交更新。宿主机安装和恢复见 [UPDATING.md](UPDATING.md)。
+
+`/admin/update/check` 的 `latest` 包含 `version`、`url` 和 `notes`：`notes` 是 GitHub Release 正文（Markdown，可为空；超过 20000 字符会截断）。更新面板在检查更新后显示该内容，点击“一键更新”时在确认框中再次显示。
 
 #### QQ 音乐登录管理
 

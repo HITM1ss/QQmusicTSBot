@@ -9,6 +9,8 @@ import httpx
 
 RELEASES_URL = "https://api.github.com/repos/HITM1ss/QQmusicTSBot/releases/latest"
 VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+MAX_RELEASE_NOTES_LENGTH = 20000
+RELEASE_NOTES_TRUNCATED_SUFFIX = "\n\n…（更新说明过长，已截断，请打开 GitHub Release 页面查看完整内容）"
 
 
 def parse_version(value: str) -> tuple[int, int, int] | None:
@@ -30,6 +32,16 @@ def build_info() -> dict[str, str]:
     }
 
 
+def release_notes(release: dict) -> str:
+    body = release.get("body")
+    if not isinstance(body, str):
+        return ""
+    notes = body.strip()
+    if len(notes) > MAX_RELEASE_NOTES_LENGTH:
+        notes = notes[:MAX_RELEASE_NOTES_LENGTH].rstrip() + RELEASE_NOTES_TRUNCATED_SUFFIX
+    return notes
+
+
 async def latest_release() -> dict[str, str]:
     async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
         response = await client.get(RELEASES_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": "QQmusicTSBot"})
@@ -38,4 +50,8 @@ async def latest_release() -> dict[str, str]:
     tag = release.get("tag_name", "") if isinstance(release, dict) else ""
     if not isinstance(tag, str) or parse_version(tag) is None:
         raise ValueError("invalid release version")
-    return {"version": tag, "url": f"https://github.com/HITM1ss/QQmusicTSBot/releases/tag/{tag}"}
+    return {
+        "version": tag,
+        "url": f"https://github.com/HITM1ss/QQmusicTSBot/releases/tag/{tag}",
+        "notes": release_notes(release),
+    }

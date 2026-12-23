@@ -20,6 +20,8 @@ The log page displays new bot entries and TeamSpeak 3's UTC server logs in Beiji
 
 The **Clear logs** button sits before the line-count selector and sends `DELETE /admin/logs/bot` with the administrator session's CSRF token. It clears backend and Voice history, refreshes the view, and keeps new log writes working. The button is disabled for the read-only TeamSpeak source.
 
+After an update check, the Version & updates panel displays the latest GitHub Release notes returned by `/admin/update/check` (`latest.notes`). The release body is rendered safely as headings, lists, inline code, and links without `v-html`; only http(s) links become anchors. Clicking one-click update opens an in-page confirmation dialog that repeats the target version, image source, and release notes before the request is submitted.
+
 ## Features
 
 - 🎵 **Modern Music Player**: Full-featured player with playback controls, progress bar, and volume control

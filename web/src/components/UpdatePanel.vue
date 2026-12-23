@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { apiGet, apiPost } from '../api'
+import ReleaseNotes from './ReleaseNotes.vue'
 
 declare const __TSBOT_BUILD_INFO__: { version: string; revision: string }
 const frontend = __TSBOT_BUILD_INFO__
 const backend = ref<{ version: string; revision: string } | null>(null)
-const latest = ref<{ version: string; url: string } | null>(null)
+const latest = ref<{ version: string; url: string; notes?: string } | null>(null)
 const updateAvailable = ref<boolean | null>(null)
 type ImageSource = 'ghcr' | 'nju'
 const imageSource = ref<ImageSource>('ghcr')
@@ -13,6 +14,8 @@ const sourceLabel = computed(() => imageSource.value === 'ghcr' ? '原地址（G
 const updater = ref<{ available: boolean; state: string; message: string; version?: string; progress?: number | null; image_source?: ImageSource } | null>(null)
 const checking = ref(false)
 const submitting = ref(false)
+const confirming = ref(false)
+const dialogElement = ref<HTMLElement | null>(null)
 const error = ref('')
 let timer: number | undefined
 let alive = true
@@ -72,14 +75,27 @@ async function checkUpdate() {
   }
 }
 
-async function startUpdate() {
-  if (!window.confirm(`从${sourceLabel.value}更新到 ${latest.value?.version}？更新前会备份数据库，服务将短暂中断。`)) return
+function requestUpdate() {
+  if (!latest.value || updateAvailable.value !== true || updating.value) return
+  error.value = ''
+  confirming.value = true
+  void nextTick(() => dialogElement.value?.focus())
+}
+
+function closeConfirm() {
+  if (submitting.value) return
+  confirming.value = false
+}
+
+async function confirmUpdate() {
+  if (!latest.value || submitting.value) return
   submitting.value = true
   error.value = ''
   try {
     const result = await apiPost<{ version: string; image_source: ImageSource }>('/admin/update', { version: latest.value?.version, image_source: imageSource.value })
     refreshDeadline = 0
     updater.value = { available: true, state: 'pending', message: '更新请求已提交', version: result.version, image_source: result.image_source }
+    confirming.value = false
     scheduleRefresh()
   } catch (e: any) {
     error.value = String(e?.message || e)
@@ -90,8 +106,19 @@ async function startUpdate() {
 
 function reloadPage() { window.location.reload() }
 
-onMounted(refresh)
-onUnmounted(() => { alive = false; window.clearTimeout(timer) })
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && confirming.value) closeConfirm()
+}
+
+onMounted(() => {
+  void refresh()
+  window.addEventListener('keydown', onKeydown)
+})
+onUnmounted(() => {
+  alive = false
+  window.clearTimeout(timer)
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>
@@ -112,6 +139,11 @@ onUnmounted(() => { alive = false; window.clearTimeout(timer) })
         最新稳定版：<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">{{ latest.version }}</a>
         <span class="ml-2">{{ updateAvailable === null ? '开发版无法自动比较版本' : updateAvailable ? '有可用更新' : '后端已是最新版本' }}</span>
       </p>
+      <div v-if="latest && updateAvailable === true" class="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-2">
+        <h3 class="text-sm font-medium text-gray-900">{{ latest.version }} 更新内容</h3>
+        <ReleaseNotes v-if="latest.notes?.trim()" :notes="latest.notes" class="max-h-64 overflow-y-auto pr-1" />
+        <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">在 GitHub Release 查看详情</a>。</p>
+      </div>
       <p v-if="updater" class="text-sm" :class="updater.state === 'failed' ? 'text-red-600' : 'text-gray-500'">{{ updater.message }}<span v-if="updater.version">（{{ updater.version }}）</span><span v-if="updater.progress != null">...{{ updater.progress }}%</span></p>
       <p v-if="updater && !updater.available" class="text-xs text-gray-500">在 Linux 宿主机的部署目录运行 sudo bash scripts/install-updater.sh，完成一次性安装后即可使用一键更新。</p>
       <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
@@ -129,10 +161,37 @@ onUnmounted(() => { alive = false; window.clearTimeout(timer) })
       </fieldset>
       <div class="flex flex-wrap gap-3">
         <button class="btn-secondary" :disabled="checking || updating" @click="checkUpdate">{{ checking ? '正在检查…' : '检查更新' }}</button>
-        <button class="btn-primary" :disabled="!updater?.available || !updateAvailable || updating" @click="startUpdate">{{ updating ? '正在更新…' : '一键更新' }}</button>
+        <button class="btn-primary" :disabled="!updater?.available || !updateAvailable || updating" @click="requestUpdate">{{ updating ? '正在更新…' : '一键更新' }}</button>
         <button class="btn-secondary" @click="refresh">刷新状态</button>
         <button v-if="updater?.state === 'success'" class="btn-secondary" @click="reloadPage">刷新页面</button>
       </div>
     </div>
   </section>
+
+  <Teleport to="body">
+    <div v-if="confirming" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="closeConfirm">
+      <div ref="dialogElement" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl outline-none">
+        <div class="flex items-start justify-between gap-4 border-b border-gray-200 p-5">
+          <div>
+            <h2 id="update-confirm-title" class="text-lg font-semibold text-gray-900">确认更新到 {{ latest?.version }}</h2>
+            <p class="mt-1 text-sm text-gray-500">从{{ sourceLabel }}拉取镜像。更新前会备份数据库，服务将短暂中断。</p>
+          </div>
+          <button type="button" class="btn-icon" aria-label="关闭更新确认" :disabled="submitting" @click="closeConfirm">✕</button>
+        </div>
+        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+          <h3 class="text-sm font-medium text-gray-700">{{ latest?.version }} 更新内容</h3>
+          <ReleaseNotes v-if="latest?.notes?.trim()" :notes="latest.notes" />
+          <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">在 GitHub Release 查看详情</a>。</p>
+          <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-5">
+          <a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 underline">在 GitHub 查看 Release</a>
+          <div class="flex gap-3">
+            <button type="button" class="btn-secondary" :disabled="submitting" @click="closeConfirm">取消</button>
+            <button type="button" class="btn-primary" :disabled="submitting" @click="confirmUpdate">{{ submitting ? '正在提交…' : '确认更新' }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
