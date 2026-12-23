@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend import main
 from backend.db import Base
+from backend.models import Secret
 from backend.qqmusic import QQMusicClient, QQMusicLoginError
 
 REAL_CLIENT = httpx.AsyncClient
@@ -90,13 +91,17 @@ class QQMusicSavedVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.session.close()
         self.engine.dispose()
 
-    def test_verification_is_bound_to_the_saved_cookie(self):
-        main._save_qqmusic_login(self.session, "uin=1; qm_keyst=key", {"status": "passed", "message": "passed"})
-        self.assertEqual("passed", main._saved_qqmusic_verification(self.session, "uin=1; qm_keyst=key")["status"])
-        self.assertEqual("unverified", main._saved_qqmusic_verification(self.session, "uin=2; qm_keyst=other")["status"])
-        self.assertNotIn("cookie_fingerprint", main._saved_qqmusic_verification(self.session, "uin=1; qm_keyst=key"))
+    def test_last_tested_at_is_bound_to_the_saved_cookie(self):
+        main._save_qqmusic_login(self.session, "uin=1; qm_keyst=key")
+        main._record_qqmusic_last_tested_at(self.session, "uin=1; qm_keyst=key", {"checked_at": 123})
+        self.assertEqual(123, main._saved_qqmusic_last_tested_at(self.session, "uin=1; qm_keyst=key"))
+        self.assertIsNone(main._saved_qqmusic_last_tested_at(self.session, "uin=2; qm_keyst=other"))
+        self.assertIsNone(self.session.get(Secret, main.QQMUSIC_VERIFICATION_KEY))
+        row = self.session.get(Secret, main.QQMUSIC_LAST_TESTED_AT_KEY)
+        payload = json.loads(main.decrypt_text(row.value))
+        self.assertEqual({"checked_at": 123, "cookie_fingerprint": main._qqmusic_cookie_fingerprint("uin=1; qm_keyst=key")}, payload)
 
-    async def test_qr_confirm_saves_verdict_with_music_credentials(self):
+    async def test_qr_confirm_returns_verdict_but_only_saves_last_test_time(self):
         candidate = QQMusicClient()
         candidate.set_cookie("uin=123; qm_keyst=music-key")
         candidate.confirm_qr_login = AsyncMock(return_value={"ok": True})
@@ -105,18 +110,57 @@ class QQMusicSavedVerificationTests(unittest.IsolatedAsyncioTestCase):
             result = await main.admin_qqmusic_qr_confirm(main.QQMusicQRConfirmRequest(auth_url="unused"), object(), self.session)
         self.assertTrue(result["admin_cookie_set"])
         self.assertEqual("passed", result["verification"]["status"])
-        self.assertEqual("passed", main._saved_qqmusic_verification(self.session, candidate.get_cookie())["status"])
+        self.assertEqual(1, main._saved_qqmusic_last_tested_at(self.session, candidate.get_cookie()))
+        self.assertIsNone(self.session.get(Secret, main.QQMUSIC_VERIFICATION_KEY))
         self.assertNotIn("music-key", json.dumps(result))
+        with patch.object(main, "_require_admin_token"):
+            status = await main.admin_qqmusic_status(object(), self.session)
+        self.assertEqual({"admin_cookie_set": True, "last_tested_at": 1}, status)
+
+    async def test_manual_verify_returns_result_but_does_not_persist_it(self):
+        cookie = "uin=123; qm_keyst=music-key"
+        main._save_qqmusic_login(self.session, cookie)
+        candidate = QQMusicClient()
+        candidate.verify_playback = AsyncMock(return_value={"status": "passed", "message": "passed", "checked_at": 42})
+        with patch.object(main, "_require_admin_token"), patch.object(main, "QQMusicClient", return_value=candidate):
+            result = await main.admin_qqmusic_verify(object(), self.session)
+        self.assertEqual("passed", result["verification"]["status"])
+        self.assertEqual(42, main._saved_qqmusic_last_tested_at(self.session, cookie))
+        self.assertIsNone(self.session.get(Secret, main.QQMUSIC_VERIFICATION_KEY))
+        with patch.object(main, "_require_admin_token"):
+            status = await main.admin_qqmusic_status(object(), self.session)
+        self.assertEqual({"admin_cookie_set": True, "last_tested_at": 42}, status)
+
+    def test_legacy_verification_record_is_reduced_to_last_test_time(self):
+        cookie = "uin=123; qm_keyst=music-key"
+        main._set_secret(
+            self.session,
+            main.QQMUSIC_VERIFICATION_KEY,
+            json.dumps({
+                "status": "passed",
+                "message": "detailed old result",
+                "song": "晴天",
+                "checked_at": 99,
+                "cookie_fingerprint": main._qqmusic_cookie_fingerprint(cookie),
+            }),
+        )
+        main._discard_legacy_qqmusic_verification(self.session)
+        self.assertIsNone(self.session.get(Secret, main.QQMUSIC_VERIFICATION_KEY))
+        self.assertEqual(99, main._saved_qqmusic_last_tested_at(self.session, cookie))
+        payload = json.loads(main.decrypt_text(self.session.get(Secret, main.QQMUSIC_LAST_TESTED_AT_KEY).value))
+        self.assertEqual({"checked_at": 99, "cookie_fingerprint": main._qqmusic_cookie_fingerprint(cookie)}, payload)
 
     async def test_failed_qr_exchange_does_not_replace_saved_login(self):
         cookie = "uin=123; qm_keyst=old-music-key"
-        main._save_qqmusic_login(self.session, cookie, {"status": "passed", "message": "passed"})
+        main._save_qqmusic_login(self.session, cookie)
+        main._record_qqmusic_last_tested_at(self.session, cookie, {"checked_at": 123})
         candidate = QQMusicClient()
         candidate.confirm_qr_login = AsyncMock(side_effect=QQMusicLoginError("授权码缺失"))
         with patch.object(main, "_require_admin_token"), patch.object(main, "QQMusicClient", return_value=candidate):
             with self.assertRaises(main.HTTPException):
                 await main.admin_qqmusic_qr_confirm(main.QQMusicQRConfirmRequest(auth_url="unused"), object(), self.session)
         self.assertEqual(cookie, main._get_admin_qqmusic_cookie(self.session))
+        self.assertEqual(123, main._saved_qqmusic_last_tested_at(self.session, cookie))
 
     async def test_login_status_does_not_return_cookie_values(self):
         client = QQMusicClient()

@@ -295,6 +295,7 @@ async def _startup() -> None:
         initialize_admin(bootstrap_session)
         initialize_runtime_settings(bootstrap_session)
         _remove_legacy_bilibili_queue_items(bootstrap_session)
+        _discard_legacy_qqmusic_verification(bootstrap_session)
     finally:
         bootstrap_session.close()
 
@@ -3756,26 +3757,73 @@ class QQMusicQRConfirmRequest(BaseModel):
     auth_url: str
 
 
-def _saved_qqmusic_verification(session: Session, cookie: str) -> dict:
-    row = session.get(Secret, "qqmusic_verification")
-    if row:
-        try:
-            result = json.loads(decrypt_text(row.value))
-            if result.pop("cookie_fingerprint", "") == hashlib.sha256(cookie.encode()).hexdigest():
-                return result
-        except Exception:
-            pass
-    return {"status": "unverified", "message": "尚未验证周杰伦歌曲点播"}
+QQMUSIC_VERIFICATION_KEY = "qqmusic_verification"
+QQMUSIC_LAST_TESTED_AT_KEY = "qqmusic_last_tested_at"
 
 
-def _save_qqmusic_login(session: Session, cookie: str, verification: dict) -> None:
-    result = {**verification, "cookie_fingerprint": hashlib.sha256(cookie.encode()).hexdigest()}
-    for key, value in (("qqmusic_cookie", cookie), ("qqmusic_verification", json.dumps(result, ensure_ascii=False))):
+def _qqmusic_cookie_fingerprint(cookie: str) -> str:
+    return hashlib.sha256(cookie.encode()).hexdigest()
+
+
+def _saved_qqmusic_last_tested_at(session: Session, cookie: str) -> int | None:
+    row = session.get(Secret, QQMUSIC_LAST_TESTED_AT_KEY)
+    if not row:
+        return None
+    try:
+        result = json.loads(decrypt_text(row.value))
+        if result.get("cookie_fingerprint") != _qqmusic_cookie_fingerprint(cookie):
+            return None
+        checked_at = result.get("checked_at")
+        if isinstance(checked_at, bool) or not isinstance(checked_at, (int, float)):
+            return None
+        return int(checked_at)
+    except Exception:
+        return None
+
+
+def _record_qqmusic_last_tested_at(session: Session, cookie: str, verification: dict) -> None:
+    checked_at = verification.get("checked_at")
+    if isinstance(checked_at, bool) or not isinstance(checked_at, (int, float)):
+        checked_at = time.time()
+    payload = {"checked_at": int(checked_at), "cookie_fingerprint": _qqmusic_cookie_fingerprint(cookie)}
+    _set_secret(session, QQMUSIC_LAST_TESTED_AT_KEY, json.dumps(payload))
+
+
+def _delete_qqmusic_test_record(session: Session) -> None:
+    for key in (QQMUSIC_VERIFICATION_KEY, QQMUSIC_LAST_TESTED_AT_KEY):
         row = session.get(Secret, key)
-        if row is None:
-            session.add(Secret(key=key, value=encrypt_text(value)))
-        else:
-            row.value = encrypt_text(value)
+        if row is not None:
+            session.delete(row)
+
+
+def _discard_legacy_qqmusic_verification(session: Session) -> None:
+    """Keep only the last test time from the former full verification record."""
+    legacy = session.get(Secret, QQMUSIC_VERIFICATION_KEY)
+    if legacy is None:
+        return
+    try:
+        payload = json.loads(decrypt_text(legacy.value))
+    except Exception:
+        payload = None
+    if isinstance(payload, dict) and session.get(Secret, QQMUSIC_LAST_TESTED_AT_KEY) is None:
+        checked_at = payload.get("checked_at")
+        fingerprint = payload.get("cookie_fingerprint")
+        if isinstance(checked_at, (int, float)) and not isinstance(checked_at, bool) and isinstance(fingerprint, str):
+            session.add(Secret(
+                key=QQMUSIC_LAST_TESTED_AT_KEY,
+                value=encrypt_text(json.dumps({"checked_at": int(checked_at), "cookie_fingerprint": fingerprint})),
+            ))
+    session.delete(legacy)
+    session.commit()
+
+
+def _save_qqmusic_login(session: Session, cookie: str) -> None:
+    row = session.get(Secret, "qqmusic_cookie")
+    if row is None:
+        session.add(Secret(key="qqmusic_cookie", value=encrypt_text(cookie)))
+    else:
+        row.value = encrypt_text(cookie)
+    _delete_qqmusic_test_record(session)
     session.commit()
 
 
@@ -3786,7 +3834,7 @@ async def admin_qqmusic_status(request: Request, session: Session = Depends(get_
         cookie = _get_admin_qqmusic_cookie(session)
     except HTTPException:
         return {"admin_cookie_set": False}
-    return {"admin_cookie_set": True, "verification": _saved_qqmusic_verification(session, cookie)}
+    return {"admin_cookie_set": True, "last_tested_at": _saved_qqmusic_last_tested_at(session, cookie)}
 
 
 @app.post("/admin/qqmusic/cookie")
@@ -3802,7 +3850,7 @@ async def admin_qqmusic_set_cookie(
     if c.lower().startswith("cookie:"):
         c = c.split(":", 1)[1].strip()
     c = c.replace("\r", "").replace("\n", "")
-    _save_qqmusic_login(session, c, {"status": "unverified", "message": "Cookie 已保存，请验证周杰伦歌曲点播"})
+    _save_qqmusic_login(session, c)
     qqmusic.set_cookie(c)
     return {"ok": True, "admin_cookie_set": True, "uin": qqmusic.get_uin()}
 
@@ -3810,7 +3858,7 @@ async def admin_qqmusic_set_cookie(
 @app.delete("/admin/qqmusic/cookie")
 async def admin_qqmusic_delete_cookie(request: Request, session: Session = Depends(get_session)) -> dict:
     _require_admin_token(request)
-    for key in ("qqmusic_cookie", "qqmusic_verification"):
+    for key in ("qqmusic_cookie", QQMUSIC_VERIFICATION_KEY, QQMUSIC_LAST_TESTED_AT_KEY):
         row = session.get(Secret, key)
         if row:
             session.delete(row)
@@ -3827,7 +3875,7 @@ async def admin_qqmusic_verify(request: Request, session: Session = Depends(get_
     client = QQMusicClient()
     client.set_cookie(cookie)
     verification = await client.verify_playback()
-    _set_secret(session, "qqmusic_verification", json.dumps({**verification, "cookie_fingerprint": hashlib.sha256(cookie.encode()).hexdigest()}, ensure_ascii=False))
+    _record_qqmusic_last_tested_at(session, cookie, verification)
     return {"verification": verification}
 
 
@@ -3853,7 +3901,8 @@ async def admin_qqmusic_qr_confirm(
     verification = await candidate.verify_playback()
     if c:
         try:
-            _save_qqmusic_login(session, c, verification)
+            _save_qqmusic_login(session, c)
+            _record_qqmusic_last_tested_at(session, c, verification)
         except Exception as exc:
             logger.warning("QQ 音乐扫码：保存登录信息失败，异常类型 %s", type(exc).__name__)
             raise HTTPException(status_code=500, detail="保存 QQ 音乐登录信息失败，请查看后端日志") from None

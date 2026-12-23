@@ -66,12 +66,16 @@
                       {{ qqAdminVerifying ? '正在验证点播…' : '验证周杰伦点播' }}
                     </button>
                   </div>
-                  <p v-if="qqAdminVerification?.checked_at" class="text-xs text-gray-500">上次验证：{{ new Date(qqAdminVerification.checked_at * 1000).toLocaleString('zh-CN') }}。结果仅代表该次歌曲测试。</p>
+                  <p v-if="lastTestedAt" class="text-xs text-gray-500">上次测试：{{ lastTestedLabel }}</p>
 
-                  <div v-if="qqAdminStatus" class="flex items-center gap-2 text-sm font-medium" :class="qqAdminVerification?.status === 'passed' ? 'text-green-600' : 'text-amber-700'">
+                  <div v-if="qqAdminVerification" class="flex items-center gap-2 text-sm font-medium" :class="qqAdminVerification.status === 'passed' ? 'text-green-600' : 'text-amber-700'">
                     <CheckCircle2 v-if="qqAdminVerification?.status === 'passed'" :size="16" class="flex-shrink-0" />
                     <AlertCircle v-else :size="16" class="flex-shrink-0" />
-                    {{ qqAdminVerification?.message || '尚未验证周杰伦歌曲点播' }}
+                    {{ qqAdminVerification.message }}
+                  </div>
+                  <div v-else-if="qqAdminStatus && !lastTestedAt" class="flex items-center gap-2 text-sm font-medium text-amber-700">
+                    <AlertCircle :size="16" class="flex-shrink-0" />
+                    尚未验证周杰伦歌曲点播
                   </div>
                 </div>
 
@@ -122,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { apiDelete, apiGet, apiPost } from '../api'
 import { 
   Settings, 
@@ -155,25 +159,46 @@ const qqAdminAuthorizing = ref(false)
 const qqAdminVerifying = ref(false)
 interface PlaybackVerification { status: 'unverified' | 'passed' | 'failed' | 'error'; message: string; song?: string; checked_at?: number }
 const qqAdminVerification = ref<PlaybackVerification | null>(null)
+const lastTestedAt = ref<number | null>(null)
+const now = ref(Date.now())
 
 const status = ref('')
 
 let qqAdminTimer: number | null = null
+let relativeTimeTimer: number | null = null
 const qqAdminChecks = new Set<Promise<void>>()
 
 function getAdminHeaders(): Record<string, string> {
   return {}
 }
 
+function formatElapsed(checkedAt: number, current: number): string {
+  const seconds = Math.max(0, Math.floor(current / 1000) - checkedAt)
+  if (seconds < 60) return '刚刚'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} 分钟前`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} 小时前`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days} 天前`
+  const months = Math.floor(days / 30)
+  if (months < 12) return `${months} 个月前`
+  return `${Math.floor(months / 12)} 年前`
+}
+
+const lastTestedLabel = computed(() => lastTestedAt.value ? formatElapsed(lastTestedAt.value, now.value) : '')
+
 async function load() {
   status.value = ''
   try {
-    const qst = await apiGet<{ admin_cookie_set: boolean; verification?: PlaybackVerification }>('/admin/qqmusic/status', getAdminHeaders())
+    const qst = await apiGet<{ admin_cookie_set: boolean; last_tested_at?: number | null }>('/admin/qqmusic/status', getAdminHeaders())
     qqAdminStatus.value = !!qst?.admin_cookie_set
-    qqAdminVerification.value = qst?.verification || null
+    lastTestedAt.value = typeof qst?.last_tested_at === 'number' ? qst.last_tested_at : null
+    if (!qqAdminStatus.value) qqAdminVerification.value = null
   } catch {
     qqAdminStatus.value = false
     qqAdminVerification.value = null
+    lastTestedAt.value = null
   }
 
 }
@@ -243,6 +268,7 @@ async function checkQQAdminQr() {
       const result = await apiPost<{ admin_cookie_set: boolean; verification: PlaybackVerification }>('/admin/qqmusic/qr/confirm', { auth_url: authUrl }, getAdminHeaders())
       qqAdminStatus.value = result.admin_cookie_set
       qqAdminVerification.value = result.verification
+      lastTestedAt.value = result.verification.checked_at ?? Math.floor(Date.now() / 1000)
       status.value = result.verification.message
       qqAdminQrImg.value = ''
       return
@@ -262,6 +288,7 @@ async function verifyQQAdminCookie() {
   try {
     const result = await apiPost<{ verification: PlaybackVerification }>('/admin/qqmusic/verify', {}, getAdminHeaders())
     qqAdminVerification.value = result.verification
+    lastTestedAt.value = result.verification.checked_at ?? Math.floor(Date.now() / 1000)
     status.value = result.verification.message
   } catch (e: any) {
     status.value = String(e?.message ?? e)
@@ -278,6 +305,7 @@ async function setQQAdminCookie() {
     if (!cookie.trim()) throw new Error('cookie is empty')
     await apiPost<any>('/admin/qqmusic/cookie', { cookie }, getAdminHeaders())
     qqAdminManualCookie.value = ''
+    qqAdminVerification.value = null
     status.value = 'qqmusic admin cookie saved server-side'
     await load()
   } catch (e: any) {
@@ -298,6 +326,7 @@ async function deleteQQAdminCookie() {
     qqAdminManualCookie.value = ''
     qqAdminStatus.value = false
     qqAdminVerification.value = null
+    lastTestedAt.value = null
     status.value = '已删除保存的 QQ 音乐登录信息'
   } catch (e: any) {
     status.value = String(e?.message ?? e)
@@ -313,8 +342,15 @@ function stopQQAdminPoll() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  relativeTimeTimer = window.setInterval(() => { now.value = Date.now() }, 30000)
+})
 onUnmounted(() => {
   stopQQAdminPoll()
+  if (relativeTimeTimer !== null) {
+    window.clearInterval(relativeTimeTimer)
+    relativeTimeTimer = null
+  }
 })
 </script>

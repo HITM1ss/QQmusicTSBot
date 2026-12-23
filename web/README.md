@@ -12,7 +12,7 @@ Two vertically stacked radio buttons above the update actions select GHCR (defau
 
 GHCR has a ten-minute pull limit; both direct and fallback NJU pulls have forty minutes. The page polls active updates for up to sixty minutes, matching the host systemd service's overall deadline and leaving time for backup and recreation.
 
-Music authorization automatically probes a Jay Chou track after QR login and offers a manual verification button. Settings display the last result and timestamp; a preview URL is not accepted as a successful probe.
+Music authorization automatically probes a Jay Chou track after QR login and offers a manual verification button. The verification result is returned only for that response and is never stored; after a reload the page shows only how long ago the last test was (`last_tested_at`). A preview URL is not accepted as a successful probe.
 
 The login page offers administrator and guest access. Guests can search, browse playlists, keep local favorites, view playback/history, and enqueue songs without interrupting playback. Settings, QQ Music authorization, updates, queue editing, and global playback controls are restricted by both the UI and backend. Guest sessions use HttpOnly cookies, last seven days, and support logout or switching to administrator login. Browser writes include the session CSRF token; API tokens belong only in trusted external clients.
 
