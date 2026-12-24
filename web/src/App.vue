@@ -111,7 +111,11 @@ function leaveSettings() {
           </div>
           
           <div class="relative flex-1 min-h-0 overflow-hidden">
-            <div :inert="isSettingsRoute" class="flex h-full flex-col">
+            <!-- Keep the primary menu mounted while settings is open so it can fade out to the left. -->
+            <div
+              :inert="isSettingsRoute"
+              :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': isSettingsRoute }]"
+            >
               <!-- Navigation -->
               <SidebarNavigation />
 

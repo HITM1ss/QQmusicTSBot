@@ -25,6 +25,7 @@ const route = useRoute()
 const navigation = ref<HTMLElement>()
 const selection = ref<{ top: number; height: number }>()
 const musicPath = (path: string) => path.startsWith('/playlist/') ? '/playlists' : path
+const isSettingsPath = (path: string) => path === '/settings' || path.startsWith('/settings/')
 const selectedPath = ref(musicPath(route.path))
 const hasSelection = computed(() => groups.some(group => group.items.some(item => item.path === selectedPath.value)))
 
@@ -39,7 +40,11 @@ function selectItem(event: MouseEvent, path: string) {
   selectedPath.value = path
 }
 
-watch(() => route.path, path => { selectedPath.value = musicPath(path) })
+watch(() => route.path, path => {
+  // Keep the primary menu's selection intact while it fades out behind the settings menu.
+  if (isSettingsPath(path)) return
+  selectedPath.value = musicPath(path)
+})
 watch(selectedPath, moveSelection, { flush: 'post' })
 onMounted(moveSelection)
 </script>

@@ -6,7 +6,9 @@ Music navigation uses one sliding selection rectangle. Each click immediately ch
 
 System settings include frontend/backend build versions, stable-release checks, and one-click updates for configured Linux/systemd Compose hosts. See [host updater setup](../docs/UPDATING.md). Vite injects `VITE_TSBOT_VERSION` and `VITE_TSBOT_REVISION` during builds and emits `version.json`; local development is labeled as a development build.
 
-The settings page replaces the primary sidebar with its category menu: the panel slides left into place over the primary navigation and starts with an icon-only back button in the same style as the primary menu items. The settings content uses the full content area.
+The settings page swaps the primary sidebar for its category menu. The primary navigation stays mounted and fades out to the left, while the settings panel slides in from the right over it; the icon-only back button uses the same style as the primary menu items and reverses the transition. The settings content uses the full content area.
+
+To preview that sidebar transition without a backend, run `npm --prefix web run preview:settings` (after `npm --prefix web ci`) and open `http://127.0.0.1:5173/preview.html`. The preview page includes a theme toggle, an auto-play button for repeatedly showing the enter/leave animation, and mock settings groups.
 
 During image downloads, the panel places the version before the host-reported percentage. The status also reports completed images and active download, extraction, and verification layers. When no layer is downloading, the host omits the download percentage and reports the current phase, including waiting for Docker to exit after all images report completion. The existing three-second status refresh carries progress for both GHCR and NJU; cached or fast downloads may finish between refreshes. Later update stages display their status text.
 
