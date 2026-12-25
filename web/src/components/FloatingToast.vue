@@ -22,7 +22,7 @@ defineEmits<{
         v-if="message"
         class="pointer-events-none fixed inset-x-4 bottom-24 z-[90] flex justify-center sm:inset-x-auto sm:right-6 sm:justify-end"
       >
-        <div :class="['theme-floating-panel pointer-events-auto w-full max-w-sm rounded-lg border bg-white/95 px-4 py-3 shadow-2xl backdrop-blur-xl', `theme-toast-${type}`]" role="status" aria-live="polite">
+        <div :class="['theme-floating-panel pointer-events-auto w-full max-w-sm rounded-2xl border px-4 py-3', `theme-toast-${type}`]" role="status" aria-live="polite">
           <div class="flex items-start gap-3">
             <CheckCircle2 v-if="type === 'success'" :size="19" class="mt-0.5 shrink-0 text-green-600" />
             <AlertCircle v-else-if="type === 'error'" :size="19" class="mt-0.5 shrink-0 text-red-600" />
@@ -31,7 +31,7 @@ defineEmits<{
               <div v-if="title" class="text-sm font-semibold text-gray-900">{{ title }}</div>
               <div :class="['break-words text-sm', title ? 'mt-0.5 text-gray-600' : 'font-medium text-gray-800']">{{ message }}</div>
             </div>
-            <button type="button" class="-mr-1 -mt-1 p-1 text-gray-400 hover:text-gray-700" title="关闭" @click="$emit('close')">
+            <button type="button" class="-mr-1 -mt-1 row-action-btn" title="关闭" aria-label="关闭提示" @click="$emit('close')">
               <X :size="16" />
             </button>
           </div>

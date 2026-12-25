@@ -1,74 +1,78 @@
 <template>
-  <div :class="embedded ? 'theme-authorization-settings' : 'h-full flex flex-col bg-gray-50'">
+  <div :class="embedded ? 'theme-authorization-settings' : 'view-shell'">
     <!-- Header -->
-    <div v-if="!embedded" class="bg-white/80 backdrop-blur-md border-b border-gray-200 px-6 py-4 sticky top-0 z-20 shadow-sm transition-all duration-300">
-      <div class="flex items-center gap-4">
-        <h1 class="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-          <Settings :size="28" class="text-blue-600" />
-          系统设置
-        </h1>
-        <span class="text-sm text-gray-500 hidden md:inline-block border-l border-gray-200 pl-4 h-5 leading-5">
-          管理 QQ 音乐登录状态和系统配置
-        </span>
-      </div>
-    </div>
+    <section v-if="!embedded" class="view-header glass-panel">
+      <h1 class="page-heading">
+        <Settings :size="24" class="page-heading-icon" />
+        系统设置
+      </h1>
+      <p class="page-subtitle">管理 QQ 音乐登录状态和系统配置。</p>
+    </section>
 
     <!-- Content -->
-    <div :class="embedded ? '' : 'flex-1 overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-24 scrollbar-thin'">
-      <div :class="embedded ? 'space-y-4' : 'max-w-4xl mx-auto space-y-6 md:space-y-8 fade-in'">
+    <div :class="embedded ? '' : 'view-scroll scrollbar-thin'">
+      <div :class="embedded ? 'space-y-4' : 'mx-auto max-w-4xl space-y-4 fade-in'">
         <!-- Status Banner -->
-        <div v-if="status" class="status-info animate-fade-in shadow-sm rounded-xl border-blue-100 bg-blue-50/50">
-          <div class="flex-shrink-0">
-            <Info :size="20" />
-          </div>
-          <span class="font-medium text-blue-700">{{ status }}</span>
+        <div v-if="status" class="status-info animate-fade-in" role="status">
+          <Info :size="19" class="flex-shrink-0" />
+          <span class="font-medium">{{ status }}</span>
         </div>
 
         <!-- QQ Music Admin Section -->
-        <section class="theme-settings-panel bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden relative">
-          <div v-if="!embedded" class="absolute top-0 right-0 p-6 opacity-[0.03] pointer-events-none">
+        <section class="theme-settings-panel">
+          <div v-if="!embedded" class="pointer-events-none absolute right-0 top-0 p-6 opacity-[0.05]" aria-hidden="true">
             <Shield :size="200" class="text-black" />
           </div>
 
-          <div class="p-5 md:p-8 relative z-10">
-            <div class="flex items-center justify-between mb-6 md:mb-8">
-              <div>
-                <h2 class="text-xl font-bold text-gray-900 flex items-center gap-3">
-                  QQ音乐后台授权
+          <div class="relative z-10 p-5 md:p-7">
+            <div class="mb-6 flex flex-wrap items-center justify-between gap-3 md:mb-7">
+              <div class="min-w-0">
+                <h2 class="settings-section-heading flex flex-wrap items-center gap-2.5">
+                  QQ 音乐后台授权
                   <span
-                    :class="[
-                      'text-xs px-2.5 py-1 rounded-full font-semibold border transition-colors',
-                      qqAdminVerification?.status === 'passed'
-                        ? 'bg-green-50 text-green-700 border-green-200'
-                        : 'bg-gray-100 text-gray-600 border-gray-200'
-                    ]"
+                    :class="['settings-status-badge', { 'is-passed': qqAdminVerification?.status === 'passed' }]"
                   >
                     {{ qqAdminVerification?.status === 'passed' ? '点播验证通过' : qqAdminStatus ? '已保存' : '未配置' }}
                   </span>
                 </h2>
-                <p class="text-gray-500 text-sm mt-2">用于服务器端点歌播放（Cookie 加密存储在服务器，不做返回）</p>
+                <p class="mt-1.5 text-[13px] leading-5 text-gray-500">用于服务器端点歌播放，Cookie 加密存储在服务器，不做返回。</p>
               </div>
             </div>
 
-            <div class="space-y-8">
-              <div class="flex flex-col md:flex-row gap-8">
-                <div class="flex-1 space-y-6">
-                  <div class="flex flex-wrap gap-3">
-                    <button @click="startQQAdminQr" :disabled="qqAdminDeleting || qqAdminQrStarting || qqAdminVerifying || qqAdminAuthorizing" class="btn-primary shadow-blue-200">
-                      <QrCode :size="18" />
+            <div class="space-y-7">
+              <div class="flex flex-col gap-6 md:flex-row md:items-start md:gap-8">
+                <div class="min-w-0 flex-1 space-y-5">
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      @click="startQQAdminQr"
+                      :disabled="qqAdminDeleting || qqAdminQrStarting || qqAdminVerifying || qqAdminAuthorizing"
+                      class="btn-primary btn-compact"
+                    >
+                      <QrCode :size="17" />
                       扫码授权
                     </button>
-                    <button @click="load" class="btn-secondary">
-                      <RefreshCw :size="18" />
+                    <button type="button" @click="load" class="btn-secondary btn-compact">
+                      <RefreshCw :size="16" />
                       刷新状态
                     </button>
-                    <button @click="verifyQQAdminCookie" :disabled="!qqAdminStatus || qqAdminVerifying || qqAdminAuthorizing || qqAdminDeleting" class="btn-secondary">
+                    <button
+                      type="button"
+                      @click="verifyQQAdminCookie"
+                      :disabled="!qqAdminStatus || qqAdminVerifying || qqAdminAuthorizing || qqAdminDeleting"
+                      class="btn-secondary btn-compact"
+                    >
                       {{ qqAdminVerifying ? '正在验证点播…' : '验证周杰伦点播' }}
                     </button>
                   </div>
-                  <p v-if="lastTestedAt" class="text-xs text-gray-500">上次测试：{{ lastTestedLabel }}</p>
+                  <p v-if="lastTestedAt" class="text-[13px] text-gray-500">上次测试：{{ lastTestedLabel }}</p>
 
-                  <div v-if="qqAdminVerification" class="flex items-center gap-2 text-sm font-medium" :class="qqAdminVerification.status === 'passed' ? 'text-green-600' : 'text-amber-700'">
+                  <div
+                    v-if="qqAdminVerification"
+                    class="flex items-center gap-2 text-sm font-medium"
+                    :class="qqAdminVerification.status === 'passed' ? 'text-green-600' : 'text-amber-700'"
+                    role="status"
+                  >
                     <CheckCircle2 v-if="qqAdminVerification?.status === 'passed'" :size="16" class="flex-shrink-0" />
                     <AlertCircle v-else :size="16" class="flex-shrink-0" />
                     {{ qqAdminVerification.message }}
@@ -81,38 +85,49 @@
 
                 <div
                   v-if="qqAdminQrImg"
-                  class="flex-shrink-0 flex flex-col items-center gap-4 bg-white p-6 rounded-2xl border border-gray-200 shadow-lg shadow-gray-100 animate-scale-in"
+                  class="qr-card animate-scale-in flex flex-shrink-0 flex-col items-center gap-3 self-center p-4 md:self-start"
                 >
-                  <img :src="qqAdminQrImg" alt="qq admin qr" class="w-48 h-48 object-contain rounded-lg" />
-                  <span class="text-sm text-gray-500 font-medium flex items-center gap-1.5">
-                    <Smartphone :size="16" />
+                  <img :src="qqAdminQrImg" alt="QQ 音乐登录二维码" class="h-44 w-44 rounded-xl object-contain" />
+                  <span class="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
+                    <Smartphone :size="15" />
                     请使用手机 QQ 扫码
                   </span>
                 </div>
               </div>
 
               <!-- Manual Cookie Input -->
-              <div class="pt-8 border-t border-gray-100">
-                <h3 class="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <div class="border-t border-gray-100 pt-7">
+                <h3 class="mb-3.5 flex items-center gap-2 text-sm font-semibold text-gray-900">
                   <Terminal :size="16" class="text-gray-400" />
                   手动配置
                 </h3>
-                <div class="flex flex-col md:flex-row gap-3">
+                <div class="flex flex-col gap-2.5 md:flex-row">
                   <input
                     v-model="qqAdminManualCookie"
                     type="text"
                     placeholder="输入 Cookie 字符串 (uin=...; p_skey=... 等)"
+                    aria-label="QQ 音乐 Cookie"
                     class="input-field flex-1 font-mono text-sm"
                   />
-                  <button @click="setQQAdminCookie" :disabled="qqAdminDeleting || qqAdminSaving || qqAdminAuthorizing || qqAdminVerifying" class="btn-secondary whitespace-nowrap font-medium">
+                  <button
+                    type="button"
+                    @click="setQQAdminCookie"
+                    :disabled="qqAdminDeleting || qqAdminSaving || qqAdminAuthorizing || qqAdminVerifying"
+                    class="btn-secondary btn-compact whitespace-nowrap"
+                  >
                     保存配置
                   </button>
                 </div>
-                <p class="text-xs text-gray-400 mt-3 flex items-center gap-1.5">
-                  <AlertCircle :size="12" />
-                  QQ音乐获取播放链接通常需要登录态 cookie。
+                <p class="mt-3 flex items-center gap-1.5 text-[13px] leading-5 text-gray-400">
+                  <AlertCircle :size="13" />
+                  QQ 音乐获取播放链接通常需要登录态 Cookie。
                 </p>
-                <button @click="deleteQQAdminCookie" :disabled="qqAdminDeleting || qqAdminSaving || qqAdminQrStarting || qqAdminVerifying" class="btn-secondary mt-4 text-red-600">
+                <button
+                  type="button"
+                  @click="deleteQQAdminCookie"
+                  :disabled="qqAdminDeleting || qqAdminSaving || qqAdminQrStarting || qqAdminVerifying"
+                  class="btn-secondary btn-danger btn-compact mt-4"
+                >
                   {{ qqAdminDeleting ? '正在删除…' : '删除已保存的登录' }}
                 </button>
               </div>

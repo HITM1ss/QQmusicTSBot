@@ -314,103 +314,107 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="theme-settings-shell h-full min-h-0 overflow-hidden flex flex-col bg-gray-50">
-    <header class="theme-settings-header shrink-0 bg-white border-b border-gray-200 px-4 md:px-7 py-3 flex flex-wrap items-center justify-between gap-3">
+  <div class="theme-settings-shell">
+    <header class="theme-settings-header glass-panel">
       <div class="min-w-0">
-        <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
-          <ServerCog :size="22" class="text-blue-600" />
+        <h1 class="page-heading">
+          <ServerCog :size="22" class="page-heading-icon" />
           系统配置
         </h1>
-        <p class="text-sm text-gray-500 mt-1">运行配置与服务连接</p>
+        <p class="page-subtitle">运行配置与服务连接</p>
       </div>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         <template v-if="!['authorization', 'logs', 'updates'].includes(activeGroup)">
-          <button class="btn-secondary settings-header-action" type="button" :disabled="loading || saving || applying" @click="saveConfig">
-            <Save :size="17" />
+          <button class="btn-secondary btn-compact settings-header-action" type="button" :disabled="loading || saving || applying" @click="saveConfig">
+            <Save :size="16" />
             {{ saving ? '正在保存' : '保存配置' }}
           </button>
-          <button class="btn-primary settings-header-action" type="button" :disabled="loading || saving || applying" @click="applyConfig">
-            <RefreshCw :size="17" :class="applying ? 'animate-spin' : ''" />
+          <button class="btn-primary btn-compact settings-header-action" type="button" :disabled="loading || saving || applying" @click="applyConfig">
+            <RefreshCw :size="16" :class="applying ? 'animate-spin' : ''" />
             {{ applying ? '正在应用' : '应用配置' }}
           </button>
         </template>
-        <RouterLink to="/change-password" class="p-2 text-gray-500 hover:text-blue-600" title="修改管理员密码">
+        <RouterLink to="/change-password" class="theme-toolbar-btn" title="修改管理员密码" aria-label="修改管理员密码">
           <KeyRound :size="19" />
         </RouterLink>
-        <button class="p-2 text-gray-500 hover:text-red-600" title="退出管理员登录" @click="signOut">
+        <button type="button" class="theme-toolbar-btn" title="退出管理员登录" aria-label="退出管理员登录" @click="signOut">
           <LogOut :size="19" />
         </button>
       </div>
     </header>
 
     <div class="flex-1 min-h-0 flex flex-col">
-      <main class="theme-settings-workspace flex-1 min-h-0 min-w-0 overflow-y-auto px-4 md:px-8 py-6 pb-8">
+      <main class="theme-settings-workspace scrollbar-thin">
         <div class="max-w-3xl mx-auto">
           <div v-if="loading" class="py-20 text-center text-gray-500">正在加载配置...</div>
           <template v-else-if="payload">
-            <div class="flex items-center justify-between mb-6">
-              <h2 class="text-lg font-semibold text-gray-900">{{ SETTINGS_GROUPS.find((item) => item.key === activeGroup)?.label }}</h2>
-              <span v-if="activeNeedsVoiceRestart" class="theme-settings-restart text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 border border-amber-200">应用时自动重启 Voice</span>
+            <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="settings-section-heading">{{ SETTINGS_GROUPS.find((item) => item.key === activeGroup)?.label }}</h2>
+              <span v-if="activeNeedsVoiceRestart" class="theme-settings-restart">应用时自动重启 Voice</span>
             </div>
 
-            <section v-if="activeGroup === 'logs'" class="theme-settings-panel bg-white border border-gray-200 rounded-lg overflow-hidden">
+            <section v-if="activeGroup === 'logs'" class="theme-settings-panel">
               <div class="p-4 md:p-5 border-b border-gray-100 flex flex-col gap-4">
                 <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    :class="['inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors', activeLogSource === 'bot' ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-gray-100']"
-                    :disabled="logsClearing"
-                    @click="selectLogSource('bot')"
-                  >
-                    <Bot :size="16" />
-                    机器人日志
-                  </button>
-                  <button
-                    type="button"
-                    :class="['inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors', activeLogSource === 'teamspeak' ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-gray-100']"
-                    :disabled="logsClearing"
-                    @click="selectLogSource('teamspeak')"
-                  >
-                    <FileText :size="16" />
-                    TS 服务器日志
-                  </button>
+                  <div class="segmented-control" role="group" aria-label="日志来源">
+                    <button
+                      type="button"
+                      :aria-pressed="activeLogSource === 'bot'"
+                      :class="['segment-tab', { 'segment-tab-active': activeLogSource === 'bot' }]"
+                      :disabled="logsClearing"
+                      @click="selectLogSource('bot')"
+                    >
+                      <Bot :size="15" />
+                      机器人日志
+                    </button>
+                    <button
+                      type="button"
+                      :aria-pressed="activeLogSource === 'teamspeak'"
+                      :class="['segment-tab', { 'segment-tab-active': activeLogSource === 'teamspeak' }]"
+                      :disabled="logsClearing"
+                      @click="selectLogSource('teamspeak')"
+                    >
+                      <FileText :size="15" />
+                      TS 服务器日志
+                    </button>
+                  </div>
                   <div class="ml-auto flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      class="btn-secondary py-1.5 px-3 text-sm"
+                      class="btn-secondary btn-danger btn-compact"
                       :disabled="logsLoading || logsClearing || activeLogSource !== 'bot'"
                       :title="activeLogSource === 'bot' ? '清除后端和 Voice 的历史日志，继续记录新日志' : 'TS 服务器日志仅支持查看，请在 TS 宿主机清除'"
                       @click="clearLogs"
                     >
-                      <Trash2 :size="16" />
+                      <Trash2 :size="15" />
                       {{ logsClearing ? '正在清除...' : '清除日志' }}
                     </button>
-                    <label class="text-xs text-gray-500 flex items-center gap-2 whitespace-nowrap">
+                    <label class="text-[13px] text-gray-500 flex items-center gap-2 whitespace-nowrap">
                       显示
-                      <select v-model.number="logLines" class="input-field py-1.5 text-sm" :disabled="logsLoading || logsClearing" @change="loadLogs()">
+                      <select v-model.number="logLines" class="input-field settings-select py-1.5 text-sm" :disabled="logsLoading || logsClearing" @change="loadLogs()">
                         <option :value="100">100 行</option>
                         <option :value="200">200 行</option>
                         <option :value="500">500 行</option>
                       </select>
                     </label>
-                    <button type="button" class="btn-secondary py-1.5 px-3 text-sm" :disabled="logsLoading || logsClearing" @click="loadLogs()">
-                      <RefreshCw :size="16" :class="logsLoading ? 'animate-spin' : ''" />
+                    <button type="button" class="btn-secondary btn-compact" :disabled="logsLoading || logsClearing" @click="loadLogs()">
+                      <RefreshCw :size="15" :class="logsLoading ? 'animate-spin' : ''" />
                       刷新
                     </button>
                   </div>
                 </div>
-                <p class="text-xs text-gray-500">
+                <p class="text-[13px] leading-5 text-gray-500">
                   仅管理员可查看和清除机器人日志。TS 服务器日志仅支持查看，需要在“ServerQuery 兼容”中配置有读取权限的账号。
                 </p>
               </div>
 
               <div class="p-4 md:p-5">
                 <div v-if="logsLoading && !logPayload" class="py-12 text-center text-sm text-gray-500">正在读取日志...</div>
-                <p v-else-if="logsError" class="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{{ logsError }}</p>
+                <div v-else-if="logsError" class="status-error mb-3" role="alert">{{ logsError }}</div>
                 <template v-else>
-                  <p v-if="logPayload?.message" class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{{ logPayload.message }}</p>
-                  <pre class="min-h-72 overflow-x-auto rounded-md bg-slate-950 p-4 text-xs leading-5 text-slate-100 whitespace-pre-wrap break-words font-mono">{{ logPayload?.content || '暂无可显示日志。' }}</pre>
-                  <p v-if="logPayload" class="mt-3 text-xs text-gray-400">已读取 {{ logPayload.line_count }} 行；新日志使用北京时间（UTC+8），旧版机器人日志保留原时间。密码、Cookie 和 Token 会自动隐藏。</p>
+                  <div v-if="logPayload?.message" class="status-warning mb-3">{{ logPayload.message }}</div>
+                  <pre class="log-console">{{ logPayload?.content || '暂无可显示日志。' }}</pre>
+                  <p v-if="logPayload" class="mt-3 text-[13px] leading-5 text-gray-400">已读取 {{ logPayload.line_count }} 行；新日志使用北京时间（UTC+8），旧版机器人日志保留原时间。密码、Cookie 和 Token 会自动隐藏。</p>
                 </template>
               </div>
             </section>
@@ -418,46 +422,46 @@ onBeforeUnmount(() => {
             <CookieView v-if="activeGroup === 'authorization'" embedded />
             <UpdatePanel v-if="activeGroup === 'updates'" />
 
-            <section v-if="activeAssets.length" class="theme-settings-panel bg-white border border-gray-200 rounded-lg divide-y divide-gray-100 mb-6">
+            <section v-if="activeAssets.length" class="theme-settings-panel divide-y divide-gray-100 mb-6">
               <div v-for="asset in activeAssets" :key="asset.key" class="p-4 md:p-5 grid md:grid-cols-[240px_minmax(0,1fr)] gap-3 md:gap-6 items-center">
                 <div>
-                  <div class="text-sm font-medium text-gray-800">{{ asset.label }}</div>
-                  <p class="text-xs text-gray-500 mt-1">{{ asset.help }}</p>
-                  <p class="text-xs text-gray-400 mt-1 font-mono break-all">{{ asset.storage_path }}</p>
+                  <div class="text-sm font-semibold text-gray-800">{{ asset.label }}</div>
+                  <p class="text-[13px] leading-5 text-gray-500 mt-1">{{ asset.help }}</p>
+                  <p class="text-[13px] text-gray-400 mt-1 font-mono break-all">{{ asset.storage_path }}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 min-w-0">
-                  <div class="w-14 h-14 flex-shrink-0 border border-gray-200 rounded-md bg-gray-50 overflow-hidden flex items-center justify-center text-gray-400">
-                    <img v-if="asset.configured" :src="assetPreviewUrl(asset)" :alt="asset.label" class="w-full h-full object-contain" />
+                  <div class="asset-preview">
+                    <img v-if="asset.configured" :src="assetPreviewUrl(asset)" :alt="asset.label" />
                     <ImageIcon v-else :size="22" />
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="text-sm text-gray-700">{{ asset.configured ? '已上传' : '尚未上传' }}</div>
-                    <div class="text-xs text-gray-500 mt-1">PNG、JPEG、WebP、GIF，最大 {{ asset.max_size_mb }} MiB</div>
+                    <div class="text-[13px] text-gray-500 mt-1">PNG、JPEG、WebP、GIF，最大 {{ asset.max_size_mb }} MiB</div>
                   </div>
-                  <div class="flex items-center gap-2">
-                    <label :class="['btn-secondary cursor-pointer', assetBusy[asset.key] ? 'opacity-50 pointer-events-none' : '']">
-                      <Upload :size="17" />
+                  <div class="flex items-center gap-1.5">
+                    <label :class="['btn-secondary btn-compact cursor-pointer', assetBusy[asset.key] ? 'opacity-50 pointer-events-none' : '']">
+                      <Upload :size="16" />
                       {{ asset.configured ? '更换' : '上传' }}
                       <input type="file" class="sr-only" :accept="asset.accept" :disabled="assetBusy[asset.key]" @change="uploadAsset(asset, $event)" />
                     </label>
-                    <button v-if="asset.configured" type="button" class="p-2 text-gray-500 hover:text-red-600" :disabled="assetBusy[asset.key]" title="清除图片" @click="clearAsset(asset)">
-                      <Trash2 :size="18" />
+                    <button v-if="asset.configured" type="button" class="row-action-btn is-danger" :disabled="assetBusy[asset.key]" title="清除图片" aria-label="清除图片" @click="clearAsset(asset)">
+                      <Trash2 :size="17" />
                     </button>
                   </div>
                 </div>
               </div>
             </section>
 
-            <section v-if="activeFields.length" class="theme-settings-panel bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
+            <section v-if="activeFields.length" class="theme-settings-panel divide-y divide-gray-100">
               <div v-for="field in activeFields" :key="field.key" class="p-4 md:p-5 grid md:grid-cols-[240px_minmax(0,1fr)] gap-2 md:gap-6 items-center">
                 <div>
-                  <label :for="field.key" class="text-sm font-medium text-gray-800">{{ field.label }}</label>
-                  <p v-if="field.help" class="text-xs text-gray-500 mt-1">{{ field.help }}</p>
-                  <p v-if="field.sensitive && field.configured" class="text-xs text-green-600 mt-1 flex items-center gap-1"><Check :size="12" /> 已配置</p>
+                  <label :for="field.key" class="text-sm font-semibold text-gray-800">{{ field.label }}</label>
+                  <p v-if="field.help" class="text-[13px] leading-5 text-gray-500 mt-1">{{ field.help }}</p>
+                  <p v-if="field.sensitive && field.configured" class="text-[13px] text-green-600 mt-1 flex items-center gap-1"><Check :size="13" /> 已配置</p>
                 </div>
 
                 <label v-if="field.type === 'boolean'" class="inline-flex items-center gap-3 cursor-pointer">
-                  <input v-model="draft[field.key]" type="checkbox" class="w-4 h-4 accent-blue-600" />
+                  <input v-model="draft[field.key]" type="checkbox" class="w-4 h-4" />
                   <span class="text-sm text-gray-600">{{ draft[field.key] ? '启用' : '停用' }}</span>
                 </label>
 
@@ -477,12 +481,12 @@ onBeforeUnmount(() => {
                       autocomplete="new-password"
                       class="input-field w-full pr-10 font-mono text-sm"
                     />
-                    <button type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700" :title="revealed[field.key] ? '隐藏' : '显示'" @click="revealed[field.key] = !revealed[field.key]">
+                    <button type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 row-action-btn" :title="revealed[field.key] ? '隐藏' : '显示'" :aria-label="revealed[field.key] ? '隐藏内容' : '显示内容'" @click="revealed[field.key] = !revealed[field.key]">
                       <EyeOff v-if="revealed[field.key]" :size="17" />
                       <Eye v-else :size="17" />
                     </button>
                   </div>
-                  <button v-if="field.configured" type="button" class="px-3 text-sm text-red-600 hover:bg-red-50 rounded-md" @click="clearSecret(field)">清除</button>
+                  <button v-if="field.configured" type="button" class="btn-secondary btn-danger btn-compact" @click="clearSecret(field)">清除</button>
                 </div>
 
                 <input
@@ -497,8 +501,8 @@ onBeforeUnmount(() => {
               </div>
             </section>
 
-            <section v-if="activeGroup === 'backend'" class="mt-6 border-t border-gray-200 pt-5">
-              <h3 class="text-sm font-semibold text-gray-800 mb-3">启动配置（只读）</h3>
+            <section v-if="activeGroup === 'backend'" class="glass-panel mt-6 rounded-3xl p-5">
+              <h3 class="settings-section-heading mb-4 text-base">启动配置（只读）</h3>
               <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
                 <div v-for="(value, key) in payload.bootstrap" :key="key" class="min-w-0">
                   <dt class="text-gray-500">{{ key }}</dt>
@@ -508,7 +512,7 @@ onBeforeUnmount(() => {
             </section>
 
           </template>
-          <p v-if="error && !payload" class="text-red-600">{{ error }}</p>
+          <p v-if="error && !payload" class="text-red-600 mt-4" role="alert">{{ error }}</p>
         </div>
       </main>
     </div>

@@ -13,15 +13,15 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-  <div 
+  <div
     class="flex flex-col items-center justify-center p-4"
-    :class="{ 'fixed inset-0 bg-white/80 z-50': fullScreen }"
+    :class="{ 'loading-screen fixed inset-0 z-50': fullScreen }"
   >
-    <Loader2 
-      class="animate-spin text-blue-600 mb-3" 
+    <Loader2
+      class="animate-spin theme-spinner mb-3"
       :size="size"
     />
-    <div v-if="text" class="text-gray-500 text-sm font-medium">
+    <div v-if="text" class="theme-spinner-text">
       {{ text }}
     </div>
   </div>

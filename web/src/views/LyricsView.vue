@@ -5,14 +5,14 @@ import { apiGet, apiPost } from '../api'
 import { isAdmin } from '../auth'
 import LyricsDisplay from '../components/LyricsDisplay.vue'
 import { isFavoriteSong, toggleFavoriteSong } from '../utils/favorites'
-import { 
-  ArrowLeft, 
-  Play, 
-  Pause, 
-  SkipBack, 
+import {
+  ArrowLeft,
+  Play,
+  Pause,
+  SkipBack,
   SkipForward,
   Heart,
-  MoreHorizontal,
+  Music2,
   Shuffle,
   Repeat
 } from 'lucide-vue-next'
@@ -69,7 +69,7 @@ async function loadState() {
 const backdropStyle = computed(() => {
   if (!artwork.value) {
     return {
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+      background: 'linear-gradient(135deg, #0b3248 0%, #0b6a82 48%, #2b1f2a 100%)'
     }
   }
   return {
@@ -191,183 +191,165 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative h-full w-full overflow-hidden bg-black">
-    <!-- Dynamic fluid background (Simulated Color Extraction) -->
-    <div 
-      class="absolute inset-0 bg-cover bg-center transition-all duration-1000 ease-in-out transform scale-110 filter blur-[100px] opacity-60" 
+  <div class="lyrics-stage">
+    <!-- Ambient artwork glow -->
+    <div
+      class="lyrics-artwork-backdrop"
       :style="backdropStyle"
     ></div>
-    
-    <!-- Gradient Overlay: Shows color at top, fades to solid black at bottom -->
-    <div class="absolute inset-0 bg-gradient-to-b from-black/10 via-black/40 to-black"></div>
-    
-    <!-- Animated background particles (enhanced) -->
-    <div class="absolute inset-0 overflow-hidden opacity-40 pointer-events-none">
-      <!-- Large floating orbs -->
-      <div class="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-gradient-to-r from-blue-500/30 to-purple-500/30 rounded-full blur-[120px] animate-pulse"></div>
-      <div class="absolute bottom-1/3 right-1/3 w-[500px] h-[500px] bg-gradient-to-r from-pink-500/30 to-orange-500/30 rounded-full blur-[100px] animate-pulse" style="animation-delay: 2s;"></div>
-      <div class="absolute top-1/2 right-1/4 w-[400px] h-[400px] bg-gradient-to-r from-green-500/20 to-teal-500/20 rounded-full blur-[80px] animate-pulse" style="animation-delay: 4s;"></div>
-      
-      <!-- Small floating particles -->
-      <div class="absolute top-1/3 left-1/2 w-20 h-20 bg-white/10 rounded-full blur-sm animate-bounce" style="animation-duration: 3s;"></div>
-      <div class="absolute bottom-1/4 left-1/3 w-16 h-16 bg-white/8 rounded-full blur-sm animate-bounce" style="animation-duration: 4s; animation-delay: 1s;"></div>
-      <div class="absolute top-2/3 right-1/2 w-24 h-24 bg-white/12 rounded-full blur-sm animate-bounce" style="animation-duration: 3.5s; animation-delay: 2s;"></div>
-      
-      <!-- Moving light beams -->
-      <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-pulse"></div>
-      <div class="absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-pulse" style="animation-delay: 1s;"></div>
-      <div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-transparent via-white/10 to-transparent animate-pulse" style="animation-delay: 0.5s;"></div>
-      <div class="absolute top-0 right-0 w-1 h-full bg-gradient-to-b from-transparent via-white/10 to-transparent animate-pulse" style="animation-delay: 1.5s;"></div>
-    </div>
+    <div class="lyrics-veil"></div>
 
-    <div class="relative h-full flex flex-col z-10">
+    <div class="lyrics-shell">
       <!-- Minimal header -->
-      <header class="flex-shrink-0 flex items-center justify-between px-6 py-6 md:px-10 md:py-8">
+      <header class="lyrics-topbar">
         <button
+          type="button"
           @click="goBack"
-          class="p-3 rounded-full bg-white/10 backdrop-blur-md text-white/90 hover:bg-white/20 hover:text-white transition-all duration-300 group"
+          class="glass-icon-btn"
+          title="返回"
+          aria-label="返回"
         >
-          <ArrowLeft :size="20" class="group-hover:-translate-x-0.5 transition-transform" />
+          <ArrowLeft :size="20" />
         </button>
-        
-        <!-- Track Info (Mobile Only - Small) -->
-        <div class="md:hidden flex flex-col items-center flex-1 mx-4 opacity-80">
-          <div class="text-white text-xs font-semibold tracking-wider uppercase">Now Playing</div>
-        </div>
-        
-        <div class="w-10 md:hidden"></div> <!-- Spacer -->
+
+        <div class="lyrics-mobile-label md:hidden">正在播放</div>
+        <div class="h-10 w-10 md:hidden" aria-hidden="true"></div>
       </header>
 
       <!-- Main content -->
-      <div class="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 md:px-10 pb-4 md:pb-8 flex flex-col md:flex-row gap-4 md:gap-16 items-center md:items-start justify-center">
-        
+      <div class="lyrics-body">
         <!-- Left Side: Album Art & Info (Desktop) -->
-        <div class="hidden md:flex flex-col gap-8 w-full max-w-sm lg:max-w-md sticky top-24 h-full max-h-[calc(100vh-8rem)]">
-          <!-- Album Artwork -->
-          <div class="relative aspect-square w-full rounded-2xl shadow-2xl overflow-hidden ring-1 ring-white/10 flex-shrink-0">
-            <img 
-              v-if="artwork" 
-              :src="artwork" 
-              :alt="title" 
-              class="w-full h-full object-cover transition-transform duration-700 hover:scale-105" 
-            />
-            <div v-else class="w-full h-full bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center">
-              <div class="text-white/20 text-6xl">🎵</div>
+        <aside class="lyrics-side">
+          <div class="lyrics-artwork-frame">
+            <div class="lyrics-artwork">
+              <img
+                v-if="artwork"
+                :src="artwork"
+                :alt="title"
+              />
+              <div v-else class="lyrics-artwork-fallback">
+                <Music2 :size="56" />
+              </div>
             </div>
           </div>
-          
-          <!-- Track Details -->
-          <div class="space-y-2 flex-shrink-0">
-            <h1 class="text-3xl lg:text-4xl font-bold text-white tracking-tight leading-tight line-clamp-2">
+
+          <div class="lyrics-track-info">
+            <h1 class="lyrics-title">
               {{ title || '暂无播放' }}
             </h1>
-            <div class="text-xl text-white/60 font-medium line-clamp-1">
-              {{ artist }}
+            <div class="lyrics-artist">
+              {{ artist || '等待播放' }}
             </div>
-            <div class="text-white/40 text-sm font-medium line-clamp-1">
+            <div v-if="album" class="lyrics-album">
               {{ album }}
             </div>
           </div>
-          
-          <!-- Desktop Controls -->
-          <div class="flex-1"></div> <!-- Spacer to push controls down -->
-          
+
+          <div class="lyrics-spacer"></div>
+
           <!-- Integrated Player Controls -->
-          <div class="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/5 shadow-xl">
+          <div class="lyrics-controls">
             <!-- Progress Bar -->
-            <div class="flex items-center gap-3 text-xs text-white/50 font-mono mb-4">
-              <span class="w-10 text-right">{{ formatTime(currentTime) }}</span>
-              <div 
-                class="flex-1 h-1 bg-white/10 rounded-full cursor-pointer relative group"
+            <div class="lyrics-progress-row">
+              <span class="lyrics-time">{{ formatTime(currentTime) }}</span>
+              <div
+                class="lyrics-progress"
                 @click="isAdmin && seekTo($event)"
               >
-                <div 
-                  class="absolute top-0 left-0 h-full bg-white rounded-full opacity-80 group-hover:opacity-100 transition-all"
-                  :style="{ width: `${progressPercent}%` }"
-                ></div>
-                <div 
-                  class="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                  :style="{ left: `${progressPercent}%`, transform: 'translate(-50%, -50%)' }"
+                <div class="lyrics-progress-track">
+                  <div
+                    class="lyrics-progress-fill"
+                    :style="{ width: `${progressPercent}%` }"
+                  ></div>
+                </div>
+                <div
+                  class="lyrics-progress-knob"
+                  :style="{ left: `${progressPercent}%` }"
                 ></div>
               </div>
-              <span class="w-10">{{ formatTime(duration) }}</span>
+              <span class="lyrics-time">{{ formatTime(duration) }}</span>
             </div>
 
             <!-- Buttons -->
-            <div class="flex items-center justify-between">
-              <button 
-                v-if="isAdmin"
-                @click="toggleShuffle"
-                :class="[
-                  'p-2 transition-colors rounded-full hover:bg-white/10 active:scale-95',
-                  isShuffled ? 'text-blue-400 bg-white/10' : 'text-white/40 hover:text-white'
-                ]"
-                title="随机播放"
-              >
-                <Shuffle :size="20" />
-              </button>
-              
-              <div class="flex items-center gap-6">
-                <button 
+            <div class="lyrics-controls-row">
+              <div class="flex items-center gap-1">
+                <button
                   v-if="isAdmin"
-                  @click="skipBackward"
-                  class="text-white/70 hover:text-white transition-colors p-2 hover:scale-110 active:scale-95 transform duration-200"
+                  type="button"
+                  @click="toggleShuffle"
+                  :class="['lyrics-mode-btn', { 'is-active': isShuffled }]"
+                  title="随机播放"
+                  aria-label="随机播放"
                 >
-                  <SkipBack :size="28" fill="currentColor" />
-                </button>
-                
-                <button 
-                  v-if="isAdmin"
-                  @click="togglePlayPause"
-                  class="bg-white text-black rounded-full p-4 hover:scale-105 active:scale-95 transition-all shadow-lg"
-                >
-                  <Play v-if="!isPlaying" :size="28" fill="currentColor" class="ml-1" />
-                  <Pause v-else :size="28" fill="currentColor" />
-                </button>
-                
-                <button 
-                  v-if="isAdmin"
-                  @click="skipForward"
-                  class="text-white/70 hover:text-white transition-colors p-2 hover:scale-110 active:scale-95 transform duration-200"
-                >
-                  <SkipForward :size="28" fill="currentColor" />
+                  <Shuffle :size="19" />
                 </button>
               </div>
-              
-              <div class="flex items-center gap-2">
-                <button 
+
+              <div class="lyrics-transport">
+                <button
                   v-if="isAdmin"
-                  @click="toggleRepeat"
-                  :class="[
-                    'p-2 transition-colors rounded-full relative hover:bg-white/10 active:scale-95',
-                    repeatMode !== 'none' ? 'text-blue-400 bg-white/10' : 'text-white/40 hover:text-white'
-                  ]"
-                  title="循环播放"
+                  type="button"
+                  @click="skipBackward"
+                  class="lyrics-skip-btn"
+                  title="上一首"
+                  aria-label="上一首"
                 >
-                  <Repeat :size="20" />
-                  <span 
-                    v-if="repeatMode === 'one'"
-                    class="absolute top-1 right-1 w-2.5 h-2.5 bg-blue-500 text-white text-[8px] rounded-full flex items-center justify-center font-bold"
-                  >1</span>
+                  <SkipBack :size="24" fill="currentColor" />
                 </button>
 
-                <button 
-                  @click="toggleLike"
-                  :class="[
-                    'p-2 transition-colors active:scale-95',
-                    isLiked ? 'text-red-500' : 'text-white/40 hover:text-white'
-                  ]"
-                  title="收藏"
+                <button
+                  v-if="isAdmin"
+                  type="button"
+                  @click="togglePlayPause"
+                  class="lyrics-play-btn"
+                  :title="isPlaying ? '暂停' : '播放'"
+                  :aria-label="isPlaying ? '暂停' : '播放'"
                 >
-                  <Heart :size="20" :fill="isLiked ? 'currentColor' : 'none'" />
+                  <Play v-if="!isPlaying" :size="23" fill="currentColor" class="ml-0.5" />
+                  <Pause v-else :size="23" fill="currentColor" />
+                </button>
+
+                <button
+                  v-if="isAdmin"
+                  type="button"
+                  @click="skipForward"
+                  class="lyrics-skip-btn"
+                  title="下一首"
+                  aria-label="下一首"
+                >
+                  <SkipForward :size="24" fill="currentColor" />
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1">
+                <button
+                  v-if="isAdmin"
+                  type="button"
+                  @click="toggleRepeat"
+                  :class="['lyrics-mode-btn', { 'is-active': repeatMode !== 'none' }]"
+                  title="循环播放"
+                  aria-label="循环播放"
+                >
+                  <Repeat :size="19" />
+                  <span v-if="repeatMode === 'one'" class="lyrics-repeat-mark">1</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="toggleLike"
+                  :class="['lyrics-like-btn', { 'is-liked': isLiked }]"
+                  title="收藏"
+                  aria-label="收藏"
+                >
+                  <Heart :size="19" :fill="isLiked ? 'currentColor' : 'none'" />
                 </button>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
 
-        <!-- Right Side: Lyrics -->
-        <div class="flex-1 h-full w-full max-w-5xl relative flex flex-col">
+        <!-- Right Side: Lyrics + Mobile Player -->
+        <div class="lyrics-content">
           <LyricsDisplay
             :key="trackId"
             :track-id="trackId"
@@ -375,83 +357,93 @@ onUnmounted(() => {
             :is-visible="true"
             :show-header="false"
             theme="apple-music"
-            class="flex-1 mask-gradient pb-32 md:pb-0"
+            class="mask-gradient min-h-0 flex-1 pb-24 md:pb-0"
           />
-          
-          <!-- Mobile Player Controls (Fixed Bottom) -->
-          <div class="md:hidden fixed bottom-0 left-0 right-0 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] z-50 bg-gradient-to-t from-black via-black/80 to-transparent">
-            <div class="bg-white/10 backdrop-blur-xl rounded-2xl p-4 border border-white/5 shadow-2xl">
-              <!-- Mobile Track Info -->
-              <div class="flex items-center justify-between mb-4">
-                <div class="min-w-0 flex-1">
-                  <div class="text-white font-bold truncate text-lg">{{ title }}</div>
-                  <div class="text-white/60 text-sm truncate">{{ artist }}</div>
-                </div>
-                <button 
-                  @click="toggleLike"
-                  :class="[
-                    'p-2 transition-colors',
-                    isLiked ? 'text-red-500' : 'text-white/40 hover:text-white'
-                  ]"
-                >
-                  <Heart :size="24" :fill="isLiked ? 'currentColor' : 'none'" />
-                </button>
-              </div>
 
-              <!-- Mobile Progress -->
-              <div 
-                class="h-1 bg-white/10 rounded-full cursor-pointer relative mb-4"
-                @click="isAdmin && seekTo($event)"
+          <!-- Mobile Player Controls (Fixed Bottom) -->
+          <div class="lyrics-mobile-dock md:hidden">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="lyrics-mobile-title truncate">{{ title || '暂无播放' }}</div>
+                <div class="lyrics-mobile-artist truncate">{{ artist || '等待播放' }}</div>
+              </div>
+              <button
+                type="button"
+                @click="toggleLike"
+                :class="['lyrics-like-btn', { 'is-liked': isLiked }]"
+                title="收藏"
+                aria-label="收藏"
               >
-                <div 
-                  class="absolute top-0 left-0 h-full bg-white rounded-full"
+                <Heart :size="22" :fill="isLiked ? 'currentColor' : 'none'" />
+              </button>
+            </div>
+
+            <div class="lyrics-mobile-progress" @click="isAdmin && seekTo($event)">
+              <div class="lyrics-progress-track">
+                <div
+                  class="lyrics-progress-fill"
                   :style="{ width: `${progressPercent}%` }"
                 ></div>
               </div>
+            </div>
 
-              <!-- Mobile Buttons -->
-              <div class="flex items-center justify-around">
-                <button 
-                  v-if="isAdmin"
-                  @click="toggleShuffle"
-                  :class="[
-                    'p-2 transition-colors rounded-full active:scale-95',
-                    isShuffled ? 'text-blue-400 bg-white/10' : 'text-white/40 hover:text-white'
-                  ]"
-                >
-                  <Shuffle :size="20" />
-                </button>
-                <button v-if="isAdmin"
-                  @click="skipBackward" class="text-white/80 p-2 active:scale-95 transition-transform">
-                  <SkipBack :size="24" fill="currentColor" />
-                </button>
-                <button 
-                  v-if="isAdmin"
-                  @click="togglePlayPause"
-                  class="bg-white text-black rounded-full p-3 shadow-lg active:scale-95 transition-transform"
-                >
-                  <Play v-if="!isPlaying" :size="24" fill="currentColor" class="ml-0.5" />
-                  <Pause v-else :size="24" fill="currentColor" />
-                </button>
-                <button v-if="isAdmin"
-                  @click="skipForward" class="text-white/80 p-2 active:scale-95 transition-transform">
-                  <SkipForward :size="24" fill="currentColor" />
-                </button>
-                <button 
-                  v-if="isAdmin"
-                  @click="toggleRepeat"
-                  :class="[
-                    'p-2 transition-colors rounded-full relative active:scale-95',
-                    repeatMode !== 'none' ? 'text-blue-400 bg-white/10' : 'text-white/40 hover:text-white'
-                  ]"
-                >
-                  <Repeat :size="20" />
-                  <span 
-                    v-if="repeatMode === 'one'"
-                    class="absolute top-1 right-1 w-2.5 h-2.5 bg-blue-500 text-white text-[8px] rounded-full flex items-center justify-center font-bold"
-                  >1</span>
-                </button>
-              </div>
+            <div class="lyrics-mobile-buttons">
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="toggleShuffle"
+                :class="['lyrics-mode-btn', { 'is-active': isShuffled }]"
+                title="随机播放"
+                aria-label="随机播放"
+              >
+                <Shuffle :size="19" />
+              </button>
+
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="skipBackward"
+                class="lyrics-skip-btn"
+                title="上一首"
+                aria-label="上一首"
+              >
+                <SkipBack :size="23" fill="currentColor" />
+              </button>
+
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="togglePlayPause"
+                class="lyrics-play-btn"
+                :title="isPlaying ? '暂停' : '播放'"
+                :aria-label="isPlaying ? '暂停' : '播放'"
+              >
+                <Play v-if="!isPlaying" :size="22" fill="currentColor" class="ml-0.5" />
+                <Pause v-else :size="22" fill="currentColor" />
+              </button>
+
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="skipForward"
+                class="lyrics-skip-btn"
+                title="下一首"
+                aria-label="下一首"
+              >
+                <SkipForward :size="23" fill="currentColor" />
+              </button>
+
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="toggleRepeat"
+                :class="['lyrics-mode-btn', { 'is-active': repeatMode !== 'none' }]"
+                title="循环播放"
+                aria-label="循环播放"
+              >
+                <Repeat :size="19" />
+                <span v-if="repeatMode === 'one'" class="lyrics-repeat-mark">1</span>
+              </button>
             </div>
           </div>
         </div>

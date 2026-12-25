@@ -1,225 +1,231 @@
 <template>
-  <div class="h-full flex flex-col bg-gray-50">
+  <div class="view-shell">
     <!-- Header -->
-    <div class="bg-white/80 backdrop-blur-md border-b border-gray-200 px-4 md:px-6 py-3 md:py-4 sticky top-0 z-20 shadow-sm transition-all duration-300">
-      <div class="flex items-center justify-between mb-4">
-        <h1 class="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <ListMusic :size="24" class="text-blue-600 md:w-7 md:h-7" />
-          播放队列
-        </h1>
-        <div class="flex items-center gap-2">
-          <button 
+    <section class="view-header glass-panel">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="page-heading">
+            <ListMusic :size="24" class="page-heading-icon" />
+            播放队列
+          </h1>
+          <p class="page-subtitle">{{ isAdmin ? '拖动排序、置顶或移除歌曲，管理即将播放的内容。' : '查看即将播放的歌曲。' }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
             @click="loadTracks"
-            class="btn-secondary text-sm py-1.5 px-3"
+            class="btn-secondary btn-compact"
             :disabled="loading"
           >
-            <RefreshCw :size="16" :class="{ 'animate-spin': loading }" />
-            <span class="hidden sm:inline">刷新</span>
+            <RefreshCw :size="15" :class="{ 'animate-spin': loading }" />
+            <span>刷新</span>
           </button>
           <button
             v-if="isAdmin"
+            type="button"
             @click="clearAllTracks"
-            class="text-sm py-1.5 px-3 rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            class="btn-secondary btn-danger btn-compact"
             :disabled="loading || !tracks.length"
           >
-            <Trash2 :size="16" />
+            <Trash2 :size="15" />
             <span class="hidden sm:inline">全部删除</span>
           </button>
-          <RouterLink to="/search" class="btn-primary text-sm py-1.5 px-3 shadow-sm">
-            <Plus :size="16" />
-            <span class="hidden sm:inline">添加歌曲</span>
+          <RouterLink to="/search" class="btn-primary btn-compact">
+            <Plus :size="15" />
+            <span>添加歌曲</span>
           </RouterLink>
         </div>
       </div>
-      
+
       <!-- Search bar -->
-      <div class="relative">
-        <Search :size="18" class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+      <div class="relative mt-4 max-w-xl">
+        <Search :size="18" class="search-leading" />
         <input
           v-model="searchQuery"
           type="text"
           placeholder="在队列中搜索..."
-          class="w-full pl-10 pr-4 py-2 bg-gray-100 border-transparent focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm transition-all duration-200 outline-none"
+          aria-label="在队列中搜索"
+          class="input-field w-full pl-10"
         />
       </div>
-    </div>
+    </section>
 
     <!-- Content -->
-    <div class="flex-1 overflow-hidden flex flex-col">
-      <!-- Loading state -->
-      <div v-if="loading && !tracks.length" class="flex items-center justify-center flex-1">
-        <LoadingSpinner text="加载队列中..." />
-      </div>
-      
-      <!-- Error state -->
-      <div v-else-if="error" class="p-6">
-        <div class="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center gap-3 text-red-700">
-          <AlertCircle :size="20" />
-          <div>
-            <div class="font-medium">加载失败</div>
-            <div class="text-sm mt-1 opacity-90">{{ error }}</div>
+    <div class="view-body">
+      <div class="queue-stage glass-panel">
+        <!-- Loading state -->
+        <div v-if="loading && !tracks.length" class="flex flex-1 items-center justify-center">
+          <LoadingSpinner text="加载队列中..." />
+        </div>
+
+        <!-- Error state -->
+        <div v-else-if="error" class="p-5">
+          <div class="status-error" role="alert">
+            <AlertCircle :size="19" class="flex-shrink-0" />
+            <div>
+              <div class="font-semibold">加载失败</div>
+              <div class="mt-0.5 text-sm opacity-90">{{ error }}</div>
+            </div>
           </div>
         </div>
-      </div>
-      
-      <!-- Empty state -->
-      <EmptyState
-        v-else-if="!tracks.length"
-        :icon="Music"
-        title="播放列表为空"
-        description="添加一些歌曲开始播放吧"
-      />
-      
-      <!-- Playlist content -->
-      <div v-else class="flex-1 flex flex-col min-h-0">
-        <!-- Controls bar -->
-        <div class="bg-gray-50 border-b border-gray-200 px-4 md:px-6 py-2 flex items-center justify-between text-xs text-gray-500">
-          <div class="flex items-center gap-4">
-            <button 
-              v-if="isAdmin"
-              @click="selectAll"
-              class="hover:text-blue-600 transition-colors font-medium"
-            >
-              {{ selectedTracks.size === filteredTracks.length ? '取消全选' : '全选' }}
-            </button>
-            <span>
-              共 {{ filteredTracks.length }} 首歌曲
-            </span>
+
+        <!-- Empty state -->
+        <EmptyState
+          v-else-if="!tracks.length"
+          class="flex-1"
+          :icon="Music"
+          title="播放列表为空"
+          description="添加一些歌曲开始播放吧"
+        />
+
+        <!-- Playlist content -->
+        <div v-else class="flex min-h-0 flex-1 flex-col">
+          <!-- Controls bar -->
+          <div class="queue-controls">
+            <div class="flex items-center gap-3">
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click="selectAll"
+                class="filter-pill"
+              >
+                {{ selectedTracks.size === filteredTracks.length ? '取消全选' : '全选' }}
+              </button>
+              <span>共 {{ filteredTracks.length }} 首歌曲</span>
+            </div>
+
+            <div v-if="isAdmin && selectedTracks.size > 0" class="fade-in flex items-center gap-2">
+              <span class="font-medium text-gray-700">已选择 {{ selectedTracks.size }} 首</span>
+              <button
+                type="button"
+                @click.stop="deleteSelected"
+                class="btn-secondary btn-danger btn-compact"
+              >
+                <Trash2 :size="14" />
+                删除
+              </button>
+            </div>
           </div>
-          
-          <div v-if="isAdmin && selectedTracks.size > 0" class="flex items-center gap-3 animate-fade-in">
-            <span class="font-medium text-gray-700">已选择 {{ selectedTracks.size }} 首</span>
-            <button 
-              @click.stop="deleteSelected" 
-              class="text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors flex items-center gap-1"
+
+          <!-- Track list -->
+          <div class="queue-list scrollbar-thin">
+            <VueDraggable
+              v-model="tracks"
+              :disabled="!isAdmin"
+              @start="onDragStart"
+              @end="onDragEnd"
+              class="space-y-1"
+              handle=".drag-handle"
             >
-              <Trash2 :size="14" />
-              删除
-            </button>
-          </div>
-        </div>
-        
-        <!-- Track list -->
-        <div class="flex-1 overflow-y-auto scrollbar-thin px-2 md:px-6 pb-24 pt-2">
-          <VueDraggable
-            v-model="tracks"
-            :disabled="!isAdmin"
-            @start="onDragStart"
-            @end="onDragEnd"
-            class="space-y-1"
-            handle=".drag-handle"
-          >
-            <div
-              v-for="(track, index) in filteredTracks"
-              :key="track.id"
-              :class="[
-                'flex items-center gap-2 md:gap-3 p-2 rounded-lg transition-all duration-200 border border-transparent group',
-                currentPlayingId === track.id ? 'bg-blue-50/80 border-blue-100 shadow-sm' : 'hover:bg-white hover:border-gray-200 hover:shadow-sm',
-                selectedTracks.has(track.id) ? 'bg-blue-50 border-blue-200' : ''
-              ]"
-              @click="isAdmin && toggleTrackSelection(track.id)"
-            >
-              <!-- Drag handle & index -->
-              <div class="flex items-center gap-2 w-8 md:w-10 flex-shrink-0 justify-center">
-                <div v-if="isAdmin" class="drag-handle cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 p-1">
+              <div
+                v-for="(track, index) in filteredTracks"
+                :key="track.id"
+                :class="[
+                  'queue-row group',
+                  currentPlayingId === track.id ? 'queue-row--playing' : '',
+                  selectedTracks.has(track.id) ? 'queue-row--selected' : '',
+                ]"
+                @click="isAdmin && toggleTrackSelection(track.id)"
+              >
+                <!-- Drag handle -->
+                <div
+                  v-if="isAdmin"
+                  class="queue-drag-handle drag-handle"
+                  title="拖动排序"
+                >
                   <GripVertical :size="16" />
                 </div>
-              </div>
-              
-              <!-- Checkbox -->
-              <div v-if="isAdmin" class="flex-shrink-0" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="selectedTracks.has(track.id)"
-                  class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
-                  @change="toggleTrackSelection(track.id)"
-                />
-              </div>
-              
-              <!-- Album art -->
-              <div class="w-10 h-10 rounded-md flex-shrink-0 overflow-hidden relative shadow-sm group/cover">
-                <img 
-                  v-if="track.artwork" 
-                  :src="track.artwork" 
-                  :alt="track.title"
-                  class="w-full h-full object-cover"
-                />
-                <div v-else class="w-full h-full bg-gradient-to-br from-blue-400 to-indigo-400 flex items-center justify-center">
-                   <Music :size="16" class="text-white/50" />
-                </div>
-                
-                <!-- Play Overlay -->
-                 <div 
-                  class="absolute inset-0 bg-black/20 opacity-0 group-hover/cover:opacity-100 flex items-center justify-center transition-all cursor-pointer backdrop-blur-[1px]"
-                  v-if="isAdmin"
-                  @click.stop="playTrack(track)"
-                >
-                  <Play v-if="currentPlayingId !== track.id" :size="16" class="text-white drop-shadow-md" fill="currentColor" />
-                  <div v-else class="flex gap-0.5 items-end h-3">
-                     <div class="w-1 bg-white animate-music-bar-1"></div>
-                     <div class="w-1 bg-white animate-music-bar-2"></div>
-                     <div class="w-1 bg-white animate-music-bar-3"></div>
-                  </div>
-                </div>
-              </div>
-              
-              <!-- Track info -->
-              <div class="flex-1 min-w-0 flex flex-col justify-center">
-                <div class="flex items-center gap-2">
-                  <div 
-                    :class="[
-                      'font-medium truncate text-sm',
-                      currentPlayingId === track.id ? 'text-blue-600' : 'text-gray-900'
-                    ]"
-                  >
-                    {{ track.title }}
-                  </div>
-                </div>
-                <div class="text-xs text-gray-500 truncate flex items-center gap-1">
-                   <span>{{ track.artist }}</span>
-                   <span v-if="track.album" class="w-0.5 h-0.5 bg-gray-400 rounded-full hidden sm:block"></span>
-                   <span v-if="track.album" class="truncate opacity-80 hidden sm:block">{{ track.album }}</span>
-                </div>
-              </div>
-              
-              <!-- Duration -->
-              <div class="hidden md:flex items-center text-xs text-gray-400 font-mono w-12 justify-end">
-                {{ formatDuration(track.duration) }}
-              </div>
-              
-              <!-- Actions -->
-              <div class="flex items-center gap-1 md:opacity-0 group-hover:opacity-100 transition-opacity">
-                <button
-                  v-if="isAdmin"
-                  @click.stop="prioritizeTrack(track)"
-                  :disabled="pinningTrackId !== null"
-                  class="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="置顶为下一首播放"
-                >
-                  <ArrowUpToLine :size="16" />
-                </button>
 
-                <button
-                  @click.stop="toggleLike(track)"
-                  :class="[
-                    'p-1.5 rounded-lg transition-colors',
-                    track.isLiked ? 'text-red-500 bg-red-50' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
-                  ]"
-                >
-                  <Heart :size="16" :fill="track.isLiked ? 'currentColor' : 'none'" />
-                </button>
-                
-                <button
-                  v-if="isAdmin"
-                  @click.stop="removeTrack(track.id)"
-                  class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                  title="从队列移除"
-                >
-                  <Trash2 :size="16" />
-                </button>
+                <!-- Checkbox -->
+                <div v-if="isAdmin" class="flex flex-shrink-0 items-center" @click.stop>
+                  <input
+                    type="checkbox"
+                    :checked="selectedTracks.has(track.id)"
+                    class="queue-checkbox"
+                    :aria-label="`选择 ${track.title}`"
+                    @change="toggleTrackSelection(track.id)"
+                  />
+                </div>
+
+                <!-- Album art -->
+                <div class="queue-cover group/cover">
+                  <img
+                    v-if="track.artwork"
+                    :src="track.artwork"
+                    :alt="track.title"
+                    loading="lazy"
+                  />
+                  <div v-else class="queue-cover-fallback">
+                    <Music :size="16" />
+                  </div>
+
+                  <div
+                    v-if="isAdmin"
+                    class="cover-play-overlay cursor-pointer"
+                    @click.stop="playTrack(track)"
+                  >
+                    <Play v-if="currentPlayingId !== track.id" :size="15" fill="currentColor" />
+                    <div v-else class="flex h-3 items-end gap-0.5">
+                      <div class="queue-eq-bar animate-music-bar-1"></div>
+                      <div class="queue-eq-bar animate-music-bar-2"></div>
+                      <div class="queue-eq-bar animate-music-bar-3"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Track info -->
+                <div class="min-w-0 flex-1">
+                  <div class="queue-title">{{ track.title }}</div>
+                  <div class="queue-meta">
+                    <span class="truncate">{{ track.artist }}</span>
+                    <span v-if="track.album" class="playlist-meta-dot hidden sm:inline-block"></span>
+                    <span v-if="track.album" class="hidden truncate opacity-80 sm:inline">{{ track.album }}</span>
+                  </div>
+                </div>
+
+                <!-- Duration -->
+                <div class="duration-cell hidden w-12 md:block">
+                  {{ formatDuration(track.duration) }}
+                </div>
+
+                <!-- Actions -->
+                <div class="queue-actions">
+                  <button
+                    v-if="isAdmin"
+                    type="button"
+                    @click.stop="prioritizeTrack(track)"
+                    :disabled="pinningTrackId !== null"
+                    class="row-action-btn is-accent"
+                    title="置顶为下一首播放"
+                    aria-label="置顶为下一首播放"
+                  >
+                    <ArrowUpToLine :size="16" />
+                  </button>
+
+                  <button
+                    type="button"
+                    @click.stop="toggleLike(track)"
+                    :class="['row-action-btn', track.isLiked ? 'is-liked' : 'is-warm']"
+                    :title="track.isLiked ? '取消本地收藏' : '本地收藏'"
+                    :aria-label="track.isLiked ? '取消本地收藏' : '本地收藏'"
+                  >
+                    <Heart :size="16" :fill="track.isLiked ? 'currentColor' : 'none'" />
+                  </button>
+
+                  <button
+                    v-if="isAdmin"
+                    type="button"
+                    @click.stop="removeTrack(track.id)"
+                    class="row-action-btn is-danger"
+                    title="从队列移除"
+                    aria-label="从队列移除"
+                  >
+                    <Trash2 :size="16" />
+                  </button>
+                </div>
               </div>
-            </div>
-          </VueDraggable>
+            </VueDraggable>
+          </div>
         </div>
       </div>
     </div>

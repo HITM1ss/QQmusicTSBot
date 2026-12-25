@@ -145,202 +145,219 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div class="h-full flex flex-col bg-gray-50">
-    <div class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-      <div class="flex items-center gap-3">
-        <Heart :size="26" class="text-pink-600" fill="currentColor" />
-        <h1 class="text-2xl font-bold text-gray-900 tracking-tight">本地收藏</h1>
+  <div class="view-shell">
+    <section class="view-header glass-panel flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-heading">
+          <Heart :size="24" class="page-heading-icon page-heading-icon--warm" fill="currentColor" />
+          本地收藏
+        </h1>
+        <p class="page-subtitle">保存喜欢的歌曲和歌单，随时点播或加入队列。</p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="segmented-control" role="group" aria-label="收藏类型">
         <button
-          class="btn-secondary text-sm py-1.5 px-3"
-          :class="activeTab === 'songs' ? 'bg-pink-50 text-pink-700 border-pink-200' : ''"
+          type="button"
+          :aria-pressed="activeTab === 'songs'"
+          :class="['segment-tab', { 'segment-tab-active': activeTab === 'songs' }]"
           @click="activeTab = 'songs'"
         >
-          <Music :size="16" />
-          <span class="hidden sm:inline">歌曲</span>
+          <Music :size="15" />
+          <span>歌曲</span>
         </button>
 
         <button
-          class="btn-secondary text-sm py-1.5 px-3"
-          :class="activeTab === 'playlists' ? 'bg-pink-50 text-pink-700 border-pink-200' : ''"
+          type="button"
+          :aria-pressed="activeTab === 'playlists'"
+          :class="['segment-tab', { 'segment-tab-active': activeTab === 'playlists' }]"
           @click="activeTab = 'playlists'"
         >
-          <ListMusic :size="16" />
-          <span class="hidden sm:inline">歌单</span>
+          <ListMusic :size="15" />
+          <span>歌单</span>
         </button>
       </div>
-    </div>
+    </section>
 
-    <div class="flex-1 overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-24 scrollbar-thin">
-      <template v-if="activeTab === 'songs'">
-        <EmptyState
-          v-if="sortedSongs.length === 0"
-          :icon="Music"
-          title="暂无本地收藏歌曲"
-          description="你可以在 QQ 音乐或 B 站搜索结果里点击心形收藏到本地"
-        />
+    <div class="view-scroll scrollbar-thin">
+      <div class="mx-auto w-full max-w-[1600px]">
+        <template v-if="activeTab === 'songs'">
+          <EmptyState
+            v-if="sortedSongs.length === 0"
+            :icon="Music"
+            title="暂无本地收藏歌曲"
+            description="你可以在 QQ 音乐搜索结果里点击心形收藏到本地"
+          />
 
-        <div v-else class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden max-w-6xl mx-auto">
-          <table class="w-full text-left border-collapse">
-            <thead class="bg-gray-50/50 text-gray-400 text-xs uppercase font-semibold border-b border-gray-100 hidden md:table-header-group">
-              <tr>
-                <th class="px-3 md:px-6 py-4 font-medium w-16">#</th>
-                <th class="px-3 md:px-6 py-4 font-medium">标题</th>
-                <th class="px-3 md:px-6 py-4 font-medium hidden md:table-cell">歌手</th>
-                <th class="px-3 md:px-6 py-4 font-medium hidden lg:table-cell">专辑</th>
-                <th class="px-3 md:px-6 py-4 font-medium w-24 text-right">时长</th>
-                <th class="px-3 md:px-6 py-4 font-medium w-32"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-50">
-              <tr
-                v-for="(song, index) in sortedSongs"
-                :key="getFavoriteSongKey(song) || song.id"
-                class="group hover:bg-pink-50/30 transition-colors duration-200"
-              >
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-400 text-center font-medium group-hover:text-pink-600 w-10 md:w-16">
-                  {{ index + 1 }}
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4">
-                  <div class="flex items-center gap-3 md:gap-4">
-                    <div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 shadow-sm bg-gray-100">
-                      <img
-                        v-if="getSongArtwork(song)"
-                        :src="getSongArtwork(song)"
-                        :alt="song.name"
-                        class="w-full h-full object-cover"
-                      />
-                      <div v-else class="w-full h-full bg-gradient-to-br from-pink-200 to-rose-200 flex items-center justify-center">
-                        <Music :size="16" class="text-pink-500" />
+          <div v-else class="glass-panel glass-table-card mx-auto max-w-6xl">
+            <table class="glass-table">
+              <thead class="hidden md:table-header-group">
+                <tr>
+                  <th class="w-14 text-center">#</th>
+                  <th>标题</th>
+                  <th class="hidden md:table-cell">歌手</th>
+                  <th class="hidden lg:table-cell">专辑</th>
+                  <th class="hidden w-20 text-right sm:table-cell">时长</th>
+                  <th class="w-28"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(song, index) in sortedSongs"
+                  :key="getFavoriteSongKey(song) || song.id"
+                  class="song-row"
+                >
+                  <td class="index-cell w-10 md:w-14">{{ index + 1 }}</td>
+                  <td>
+                    <div class="flex items-center gap-3">
+                      <div class="song-thumb">
+                        <img
+                          v-if="getSongArtwork(song)"
+                          :src="getSongArtwork(song)"
+                          :alt="song.name"
+                        />
+                        <div v-else class="song-thumb-fallback">
+                          <Music :size="17" />
+                        </div>
+                      </div>
+                      <div class="min-w-0">
+                        <div class="song-title line-clamp-1" :title="song.name">{{ song.name }}</div>
+                        <div class="song-meta line-clamp-1 md:hidden">
+                          {{ getSongArtists(song) || '未知作者' }}
+                        </div>
+                        <div class="mt-1 hidden md:flex">
+                          <span class="source-tag">{{ getSongSourceLabel(song) }}</span>
+                        </div>
                       </div>
                     </div>
-                    <div class="min-w-0">
-                      <div class="font-semibold text-gray-900 line-clamp-1 text-sm group-hover:text-pink-700 transition-colors">{{ song.name }}</div>
-                      <div class="text-xs text-gray-500 md:hidden line-clamp-1 mt-0.5">
-                        {{ getSongArtists(song) || '未知作者' }}
-                      </div>
-                      <div class="mt-1 hidden md:flex items-center gap-2 text-[11px] text-gray-400">
-                        <span class="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-500">
-                          {{ getSongSourceLabel(song) }}
-                        </span>
-                      </div>
+                  </td>
+                  <td class="hidden md:table-cell">
+                    <div class="song-meta line-clamp-1 max-w-[150px]">{{ getSongArtists(song) }}</div>
+                  </td>
+                  <td class="hidden lg:table-cell">
+                    <div class="song-meta line-clamp-1 max-w-[150px]">{{ getSongAlbum(song) }}</div>
+                  </td>
+                  <td class="duration-cell hidden sm:table-cell">{{ formatDuration(song.duration_ms) }}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class="row-action-btn is-accent"
+                        title="添加到队列"
+                        aria-label="添加到队列"
+                        @click="addToQueue(song)"
+                      >
+                        <Plus :size="18" />
+                      </button>
+
+                      <button
+                        v-if="isAdmin"
+                        type="button"
+                        class="row-action-btn is-accent"
+                        title="立即播放"
+                        aria-label="立即播放"
+                        @click="playSong(song)"
+                      >
+                        <Play :size="18" />
+                      </button>
+
+                      <button
+                        type="button"
+                        class="row-action-btn is-danger"
+                        title="取消收藏"
+                        aria-label="取消收藏"
+                        @click="unfavSong(song)"
+                      >
+                        <Trash2 :size="18" />
+                      </button>
+
+                      <button
+                        type="button"
+                        class="row-action-btn is-liked"
+                        title="已收藏"
+                        aria-label="已收藏"
+                        @click="toggleSong(song)"
+                      >
+                        <Heart :size="18" fill="currentColor" />
+                      </button>
                     </div>
-                  </div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-600 hidden md:table-cell">
-                  <div class="truncate max-w-[150px]">{{ getSongArtists(song) }}</div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-sm text-gray-500 hidden lg:table-cell">
-                  <div class="truncate max-w-[150px]">{{ getSongAlbum(song) }}</div>
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-right text-sm text-gray-400 font-mono tabular-nums">
-                  {{ formatDuration(song.duration_ms) }}
-                </td>
-                <td class="px-3 md:px-6 py-3 md:py-4 text-right">
-                  <div class="flex items-center justify-end gap-2 md:opacity-0 group-hover:opacity-100 transition-all duration-200">
-                    <button
-                      class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                      title="添加到队列"
-                      @click="addToQueue(song)"
-                    >
-                      <Plus :size="18" />
-                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
 
-                    <button
-                      class="p-2 text-gray-400 hover:text-pink-600 hover:bg-pink-50 rounded-lg transition-colors"
-                      title="立即播放"
-                      v-if="isAdmin"
-                      @click="playSong(song)"
-                    >
-                      <Play :size="18" />
-                    </button>
+        <template v-else>
+          <EmptyState
+            v-if="sortedPlaylists.length === 0"
+            :icon="ListMusic"
+            title="暂无本地收藏歌单"
+            description="你可以在歌单广场或歌单详情页点击心形收藏到本地"
+          />
 
-                    <button
-                      class="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                      title="取消收藏"
-                      @click="unfavSong(song)"
-                    >
-                      <Trash2 :size="18" />
-                    </button>
-
-                    <button
-                      class="p-2 text-pink-600 bg-pink-50 rounded-lg transition-colors"
-                      title="已收藏"
-                      @click="toggleSong(song)"
-                    >
-                      <Heart :size="18" fill="currentColor" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-</template>
-
-      <template v-else>
-        <EmptyState
-          v-if="sortedPlaylists.length === 0"
-          :icon="ListMusic"
-          title="暂无本地收藏歌单"
-          description="你可以在歌单广场或歌单详情页点击心形收藏到本地"
-        />
-
-        <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 md:gap-6 max-w-[1600px] mx-auto">
-          <div
-            v-for="pl in sortedPlaylists"
-            :key="pl.id"
-            class="group relative flex flex-col gap-3"
-          >
-            <div
-              class="relative aspect-square rounded-xl overflow-hidden shadow-sm transition-all duration-300 group-hover:shadow-xl group-hover:-translate-y-1 cursor-pointer"
-              @click="openPlaylist(pl)"
+          <div v-else class="playlist-grid">
+            <article
+              v-for="pl in sortedPlaylists"
+              :key="pl.id"
+              class="playlist-card group"
             >
-              <img
-                v-if="pl.coverImgUrl"
-                :src="pl.coverImgUrl"
-                :alt="pl.name"
-                class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-              />
-              <div v-else class="w-full h-full bg-gradient-to-br from-pink-200 to-rose-200 flex items-center justify-center">
-                <ListMusic :size="24" class="text-pink-600" />
-              </div>
-            </div>
-
-            <div class="min-w-0">
-              <h3 class="font-bold text-gray-900 text-sm line-clamp-2 leading-snug group-hover:text-pink-700 transition-colors mb-1" :title="pl.name">
-                {{ pl.name }}
-              </h3>
-              <p class="text-xs text-gray-500 truncate">{{ pl.creator?.nickname }}</p>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <button
-                class="btn-secondary text-xs py-1 px-2 flex-1 justify-center"
+              <div
+                class="playlist-cover cursor-pointer"
                 @click="openPlaylist(pl)"
               >
-                查看
-              </button>
-              <button
-                class="btn-secondary text-xs py-1 px-2"
-                title="取消收藏"
-                @click="unfavPlaylist(pl.id)"
-              >
-                <Trash2 :size="14" />
-              </button>
-              <button
-                class="btn-secondary text-xs py-1 px-2 bg-pink-50 text-pink-700 border-pink-200"
-                title="已收藏"
-                @click="togglePlaylist(pl)"
-              >
-                <Heart :size="14" fill="currentColor" />
-              </button>
-            </div>
+                <img
+                  v-if="pl.coverImgUrl"
+                  :src="pl.coverImgUrl"
+                  :alt="pl.name"
+                  loading="lazy"
+                />
+                <div v-else class="song-thumb-fallback h-full w-full">
+                  <ListMusic :size="28" />
+                </div>
+              </div>
+
+              <div class="playlist-card-body min-w-0">
+                <h3
+                  class="playlist-title line-clamp-2 cursor-pointer"
+                  :title="pl.name"
+                  @click="openPlaylist(pl)"
+                >
+                  {{ pl.name }}
+                </h3>
+                <p class="playlist-creator">{{ pl.creator?.nickname }}</p>
+
+                <div class="mt-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="btn-secondary btn-compact flex-1"
+                    @click="openPlaylist(pl)"
+                  >
+                    查看
+                  </button>
+                  <button
+                    type="button"
+                    class="row-action-btn is-danger"
+                    title="取消收藏"
+                    aria-label="取消收藏"
+                    @click="unfavPlaylist(pl.id)"
+                  >
+                    <Trash2 :size="15" />
+                  </button>
+                  <button
+                    type="button"
+                    class="row-action-btn is-liked"
+                    title="已收藏"
+                    aria-label="已收藏"
+                    @click="togglePlaylist(pl)"
+                  >
+                    <Heart :size="15" fill="currentColor" />
+                  </button>
+                </div>
+              </div>
+            </article>
           </div>
-        </div>
-      </template>
+        </template>
+      </div>
     </div>
   </div>
   <FloatingErrorToast :message="actionError" />

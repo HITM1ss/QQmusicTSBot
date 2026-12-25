@@ -1,178 +1,177 @@
 <template>
-  <div class="theme-player-shell fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-lg border-t border-gray-200 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50 transition-all duration-300">
-    <!-- Progress Bar (Floating on top or integrated) -->
-    <div 
-      class="absolute top-0 left-0 right-0 h-1 bg-transparent group cursor-pointer"
-      @click="isAdmin && handleProgressClick($event)"
-    >
-      <div class="absolute inset-0 bg-gray-200/50 group-hover:h-2 transition-all duration-200"></div>
-      <div 
-        class="absolute top-0 left-0 h-full bg-blue-600 group-hover:h-2 transition-all duration-200"
-        :style="{ width: `${progressPercent}%` }"
-      >
-        <div class="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white border border-gray-200 rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity transform translate-x-1/2 scale-0 group-hover:scale-100"></div>
-      </div>
-    </div>
-
-    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 py-3">
+  <div class="theme-player-shell">
+    <div class="theme-player-dock">
       <!-- Error display -->
-      <div v-if="error" class="absolute bottom-full left-1/2 -translate-x-1/2 mb-4 px-4 py-2 bg-red-500 text-white rounded-lg text-sm shadow-lg animate-fade-in-up">
+      <div v-if="error" class="player-error">
         {{ error }}
       </div>
-      
+
+      <!-- Progress Bar -->
+      <div
+        class="player-progress"
+        @click="isAdmin && handleProgressClick($event)"
+      >
+        <div class="player-progress-track">
+          <div class="player-progress-fill" :style="{ width: `${progressPercent}%` }">
+            <div class="player-progress-knob"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Main player content -->
-      <div class="flex items-center justify-between gap-2 sm:gap-4 h-14">
+      <div class="player-body">
         <!-- Track info -->
-        <div class="flex items-center gap-3 min-w-0 flex-1 sm:w-[30%] sm:flex-none">
+        <div class="player-track">
           <button
-            @click="openLyrics"
-            class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-lg flex-shrink-0 overflow-hidden group shadow-sm ring-1 ring-black/5"
+            type="button"
+            class="player-artwork group"
             title="查看歌词"
+            aria-label="查看歌词"
+            @click="openLyrics"
           >
-            <img 
-              v-if="currentTrack?.artwork" 
-              :src="currentTrack.artwork" 
+            <img
+              v-if="currentTrack?.artwork"
+              :src="currentTrack.artwork"
               :alt="currentTrack.title"
-              class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
             />
-            <div v-else class="w-full h-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center">
-              <div class="text-white/50">🎵</div>
+            <div v-else class="player-artwork-fallback">
+              <Music2 :size="20" />
             </div>
-            
-            <!-- Hover overlay -->
-            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[1px]">
-              <Maximize2 :size="16" class="text-white drop-shadow-md" />
+            <div class="player-artwork-overlay">
+              <Maximize2 :size="16" />
             </div>
           </button>
-          
-          <div class="min-w-0 flex-1 flex flex-col justify-center">
-            <div class="font-semibold text-gray-900 truncate text-sm leading-tight hover:underline cursor-pointer" @click="openLyrics">
+
+          <div class="player-track-info">
+            <div class="player-title" @click="openLyrics">
               {{ currentTrack?.title || '未播放' }}
             </div>
-            <div class="text-xs text-gray-500 truncate mt-0.5">
-              {{ currentTrack?.artist || 'Ready to play' }}
+            <div class="player-artist">
+              {{ currentTrack?.artist || '准备播放' }}
             </div>
           </div>
-          
-          <button 
-            @click="toggleLike"
-            :class="[
-              'p-2 rounded-full transition-all duration-200 hidden sm:block',
-              isLiked 
-                ? 'text-red-500 hover:bg-red-50' 
-                : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
-            ]"
+
+          <button
+            type="button"
+            class="player-like-btn"
+            :class="{ 'is-liked': isLiked }"
             :disabled="!currentTrack"
+            :title="isLiked ? '取消本地收藏' : '本地收藏'"
+            :aria-label="isLiked ? '取消本地收藏' : '本地收藏'"
+            @click="toggleLike"
           >
             <Heart :size="18" :fill="isLiked ? 'currentColor' : 'none'" />
           </button>
         </div>
-        
+
         <!-- Player controls (Center) -->
-        <div v-if="isAdmin" class="flex flex-col items-center justify-center gap-1 flex-none sm:flex-1 max-w-xl">
-          <div class="flex items-center gap-2 sm:gap-3">
-            <button 
-              @click="cyclePlaybackMode"
-              :class="[
-                'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-2 transition-all duration-200 sm:px-3',
-                playbackMode === 'list'
-                  ? 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-                  : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-              ]"
+        <div v-if="isAdmin" class="player-center">
+          <div class="player-controls-row">
+            <button
+              type="button"
+              class="player-mode-btn"
+              :class="{ 'is-active': playbackMode !== 'list' }"
               :title="playbackModeTitle"
+              :aria-label="playbackModeTitle"
+              @click="cyclePlaybackMode"
             >
               <component :is="playbackModeIcon" :size="18" />
-              <span class="hidden text-xs font-semibold xl:inline">{{ playbackModeLabel }}</span>
-              <span
-                v-if="playbackMode === 'repeat_one'"
-                class="flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold leading-none text-white"
-              >
-                1
-              </span>
+              <span class="player-mode-label">{{ playbackModeLabel }}</span>
+              <span v-if="playbackMode === 'repeat_one'" class="player-mode-mark">1</span>
             </button>
-            
-            <button 
+
+            <button
+              type="button"
+              class="player-skip-btn"
+              title="上一首"
+              aria-label="上一首"
               @click="skipBackward"
-              class="p-1.5 sm:p-2 text-gray-700 hover:text-blue-600 transition-colors hover:bg-gray-100 rounded-full"
             >
-              <SkipBack :size="20" class="sm:w-[22px] sm:h-[22px]" fill="currentColor" />
+              <SkipBack :size="21" fill="currentColor" />
             </button>
-            
-            <button 
+
+            <button
+              type="button"
+              class="player-play-btn"
+              :title="playerState.isPlaying ? '暂停' : '播放'"
+              :aria-label="playerState.isPlaying ? '暂停' : '播放'"
               @click="togglePlayPause"
-              class="p-2 sm:p-3 bg-gray-900 hover:bg-gray-800 text-white rounded-full transition-all duration-200 shadow-md hover:shadow-lg hover:scale-105 active:scale-95 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
             >
-              <Play v-if="!playerState.isPlaying" :size="18" class="sm:w-5 sm:h-5 ml-0.5" fill="currentColor" />
-              <Pause v-else :size="18" class="sm:w-5 sm:h-5" fill="currentColor" />
+              <Play v-if="!playerState.isPlaying" :size="19" fill="currentColor" class="ml-0.5" />
+              <Pause v-else :size="19" fill="currentColor" />
             </button>
-            
-            <button 
+
+            <button
+              type="button"
+              class="player-skip-btn"
+              title="下一首"
+              aria-label="下一首"
               @click="skipForward"
-              class="p-1.5 sm:p-2 text-gray-700 hover:text-blue-600 transition-colors hover:bg-gray-100 rounded-full"
             >
-              <SkipForward :size="20" class="sm:w-[22px] sm:h-[22px]" fill="currentColor" />
+              <SkipForward :size="21" fill="currentColor" />
             </button>
           </div>
-          
-          <!-- Time info (Mobile hidden, shown on Desktop below controls if needed, but here we keep it simple) -->
         </div>
-        
+
         <!-- Volume and additional controls (Right) -->
-        <div class="flex items-center gap-3 justify-end w-auto sm:w-[30%] min-w-0 relative">
-          <span class="text-xs text-gray-400 font-mono hidden lg:block w-20 text-right">
+        <div class="player-right">
+          <span class="player-time time-code">
             {{ formattedCurrentTime }} / {{ formattedDuration }}
           </span>
 
-          <div v-if="isAdmin" class="flex items-center gap-2 group/volume hidden sm:flex">
-            <button 
+          <div v-if="isAdmin" class="player-volume-group">
+            <button
+              type="button"
+              class="player-volume-btn"
+              :title="playerState.isMuted || playerState.volume === 0 ? '取消静音' : '静音'"
+              :aria-label="playerState.isMuted || playerState.volume === 0 ? '取消静音' : '静音'"
               @click="toggleMute"
-              class="p-1.5 text-gray-500 hover:text-gray-800 transition-colors"
             >
-              <VolumeX v-if="playerState.isMuted || playerState.volume === 0" :size="20" />
-              <Volume2 v-else :size="20" />
+              <VolumeX v-if="playerState.isMuted || playerState.volume === 0" :size="19" />
+              <Volume2 v-else :size="19" />
             </button>
-            
-            <div class="w-24 h-1.5 bg-gray-200 rounded-full relative cursor-pointer hidden md:block overflow-hidden">
-              <div 
-                class="absolute inset-0 bg-gray-200"
-                @click="(e) => setVolumeByClick(e)"
-              ></div>
-              <div 
-                class="absolute top-0 left-0 h-full bg-gray-500 hover:bg-gray-700 transition-colors"
-                :style="{ width: `${playerState.volume}%` }"
-                @click="(e) => setVolumeByClick(e)"
-              ></div>
-              <!-- Hidden Range Input for functionality -->
+
+            <div class="player-volume">
+              <div class="player-volume-track" @click="(e) => setVolumeByClick(e)">
+                <div
+                  class="player-volume-fill"
+                  :style="{ width: `${playerState.volume}%` }"
+                ></div>
+              </div>
               <input
                 type="range"
                 min="0"
                 max="100"
                 :value="playerState.volume"
+                aria-label="音量"
+                class="player-volume-input"
                 @input="setVolume(($event.target as HTMLInputElement).valueAsNumber)"
-                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
             </div>
           </div>
-          
+
           <button
-            class="p-2 text-gray-500 hover:text-gray-900 transition-colors border-l border-gray-200 pl-4 ml-1 hidden sm:block"
             v-if="isAdmin"
+            type="button"
+            class="player-fx-trigger"
+            title="音效"
+            aria-label="音效"
             @click="toggleFxPanel"
           >
-            <MoreHorizontal :size="20" />
+            <MoreHorizontal :size="19" />
           </button>
 
-          <div v-if="isAdmin && showFxPanel" class="theme-floating-panel absolute bottom-full right-4 mb-3 w-80 bg-white border border-gray-200 rounded-xl shadow-xl p-4">
-            <div class="flex items-center justify-between mb-3">
-              <div class="text-sm font-semibold text-gray-900">音效</div>
-              <button class="p-1 text-gray-400 hover:text-gray-700" @click="showFxPanel = false">✕</button>
+          <div v-if="isAdmin && showFxPanel" class="theme-floating-panel player-fx-panel scrollbar-thin">
+            <div class="mb-3 flex items-center justify-between">
+              <div class="fx-title">音效</div>
+              <button type="button" class="fx-close" aria-label="关闭音效面板" @click="showFxPanel = false">✕</button>
             </div>
 
             <div class="space-y-4">
               <div>
-                <div class="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <div>低音 (dB)</div>
-                  <div class="font-mono tabular-nums">{{ fxBassDb.toFixed(1) }}</div>
+                <div class="fx-row-label">
+                  <span>低音 (dB)</span>
+                  <span class="fx-value time-code">{{ fxBassDb.toFixed(1) }}</span>
                 </div>
                 <input
                   type="range"
@@ -180,15 +179,16 @@
                   max="18"
                   step="0.1"
                   :value="fxBassDb"
-                  class="w-full"
+                  class="fx-range"
+                  aria-label="低音增益"
                   @input="onFxBassDbInput(($event.target as HTMLInputElement).valueAsNumber)"
                 />
               </div>
 
               <div>
-                <div class="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <div>混响</div>
-                  <div class="font-mono tabular-nums">{{ fxReverbMix.toFixed(2) }}</div>
+                <div class="fx-row-label">
+                  <span>混响</span>
+                  <span class="fx-value time-code">{{ fxReverbMix.toFixed(2) }}</span>
                 </div>
                 <input
                   type="range"
@@ -196,15 +196,16 @@
                   max="1"
                   step="0.01"
                   :value="fxReverbMix"
-                  class="w-full"
+                  class="fx-range"
+                  aria-label="混响比例"
                   @input="onFxReverbMixInput(($event.target as HTMLInputElement).valueAsNumber)"
                 />
               </div>
 
               <div>
-                <div class="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <div>声像 (L/R)</div>
-                  <div class="font-mono tabular-nums">{{ fxPan.toFixed(2) }}</div>
+                <div class="fx-row-label">
+                  <span>声像 (L/R)</span>
+                  <span class="fx-value time-code">{{ fxPan.toFixed(2) }}</span>
                 </div>
                 <input
                   type="range"
@@ -212,15 +213,16 @@
                   max="1"
                   step="0.01"
                   :value="fxPan"
-                  class="w-full"
+                  class="fx-range"
+                  aria-label="声像"
                   @input="onFxPanInput(($event.target as HTMLInputElement).valueAsNumber)"
                 />
               </div>
 
               <div>
-                <div class="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <div>立体声宽度</div>
-                  <div class="font-mono tabular-nums">{{ fxWidth.toFixed(2) }}</div>
+                <div class="fx-row-label">
+                  <span>立体声宽度</span>
+                  <span class="fx-value time-code">{{ fxWidth.toFixed(2) }}</span>
                 </div>
                 <input
                   type="range"
@@ -228,28 +230,31 @@
                   max="3"
                   step="0.01"
                   :value="fxWidth"
-                  class="w-full"
+                  class="fx-range"
+                  aria-label="立体声宽度"
                   @input="onFxWidthInput(($event.target as HTMLInputElement).valueAsNumber)"
                 />
               </div>
 
-              <label class="flex items-center justify-between text-sm text-gray-700">
+              <label class="fx-checkbox-row">
                 <span>左右互换</span>
                 <input type="checkbox" :checked="fxSwapLr" @change="onFxSwapChange(($event.target as HTMLInputElement).checked)" />
               </label>
 
               <div class="flex items-center justify-end gap-2 pt-2">
                 <button
-                  class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700"
-                  @click="resetFx"
+                  type="button"
+                  class="btn-secondary btn-compact"
                   :disabled="fxLoading"
+                  @click="resetFx"
                 >
                   重置
                 </button>
                 <button
-                  class="px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
-                  @click="reloadFx"
+                  type="button"
+                  class="btn-primary btn-compact"
                   :disabled="fxLoading"
+                  @click="reloadFx"
                 >
                   刷新
                 </button>
@@ -278,6 +283,7 @@ import {
   Heart,
   MoreHorizontal,
   Maximize2,
+  Music2,
 } from 'lucide-vue-next'
 import { apiGet, apiPost, apiPut } from '../api'
 import { isAdmin } from '../auth'

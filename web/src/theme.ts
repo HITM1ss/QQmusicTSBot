@@ -1,6 +1,7 @@
 export type ThemeMode = 'light' | 'dark'
 
 const THEME_STORAGE_KEY = 'tsbot-theme-mode'
+export const THEME_EVENT = 'tsbot:themechange'
 
 function readStoredTheme(): ThemeMode | null {
   try {
@@ -11,25 +12,23 @@ function readStoredTheme(): ThemeMode | null {
   return null
 }
 
-function detectPreferredTheme(): ThemeMode {
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-    return 'dark'
-  }
-  return 'light'
-}
-
 export function getInitialTheme(): ThemeMode {
-  return readStoredTheme() || detectPreferredTheme()
+  return readStoredTheme() || 'dark'
 }
 
 export function applyTheme(mode: ThemeMode): void {
-  document.documentElement.classList.toggle('theme-dark', mode === 'dark')
-  document.body.classList.toggle('theme-dark', mode === 'dark')
+  const isDark = mode === 'dark'
+  document.documentElement.classList.toggle('theme-dark', isDark)
+  document.documentElement.classList.toggle('theme-light', !isDark)
+  document.body.classList.toggle('theme-dark', isDark)
+  document.body.classList.toggle('theme-light', !isDark)
   document.documentElement.style.colorScheme = mode
+  document.documentElement.dataset.theme = mode
   try {
     localStorage.setItem(THEME_STORAGE_KEY, mode)
   } catch {
   }
+  window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: mode }))
 }
 
 export function initializeTheme(): ThemeMode {

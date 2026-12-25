@@ -50,7 +50,7 @@ onMounted(moveSelection)
 </script>
 
 <template>
-  <nav class="flex-1 px-4 py-6 overflow-y-auto scrollbar-thin" aria-label="音乐导航">
+  <nav class="sidebar-nav scrollbar-thin" aria-label="音乐导航">
     <div ref="navigation" class="relative">
       <div
         v-if="hasSelection && selection"
@@ -58,8 +58,8 @@ onMounted(moveSelection)
         :style="{ transform: `translateY(${selection.top}px)`, height: `${selection.height}px` }"
         aria-hidden="true"
       ></div>
-      <div v-for="(group, index) in groups" :key="group.title" :class="['space-y-1.5', index ? 'mt-8' : '']">
-        <div :class="['relative px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2', index ? '' : 'mt-1']">{{ group.title }}</div>
+      <div v-for="(group, index) in groups" :key="group.title" :class="['space-y-1', index ? 'mt-8' : '']">
+        <div :class="['sidebar-section-label', index ? '' : 'mt-1']">{{ group.title }}</div>
         <RouterLink
           v-for="item in group.items"
           :key="item.path"
@@ -68,7 +68,7 @@ onMounted(moveSelection)
           :class="['sidebar-nav-link', { 'sidebar-nav-link-selected': selectedPath === item.path }]"
           @click="selectItem($event, item.path)"
         >
-          <component :is="item.icon" :size="20" />
+          <component :is="item.icon" :size="19" />
           <span>{{ item.label }}</span>
         </RouterLink>
       </div>

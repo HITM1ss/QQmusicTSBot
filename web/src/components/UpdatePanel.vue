@@ -122,55 +122,55 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="theme-settings-panel bg-white border border-gray-200 rounded-lg p-5 space-y-5">
+  <section class="theme-settings-panel p-5 md:p-6 space-y-5">
     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div>
-        <dt class="text-sm text-gray-500">前端版本</dt>
-        <dd class="mt-1 font-mono text-gray-900">{{ versionLabel(frontend.version) }} <span v-if="frontend.revision" class="text-xs text-gray-400">{{ frontend.revision.slice(0, 7) }}</span></dd>
+        <dt class="text-[13px] text-gray-500">前端版本</dt>
+        <dd class="mt-1 font-mono text-gray-900">{{ versionLabel(frontend.version) }} <span v-if="frontend.revision" class="font-sans text-[13px] text-gray-400">{{ frontend.revision.slice(0, 7) }}</span></dd>
       </div>
       <div>
-        <dt class="text-sm text-gray-500">后端版本</dt>
-        <dd class="mt-1 font-mono text-gray-900">{{ backend ? versionLabel(backend.version) : '读取中…' }} <span v-if="backend?.revision" class="text-xs text-gray-400">{{ backend.revision.slice(0, 7) }}</span></dd>
+        <dt class="text-[13px] text-gray-500">后端版本</dt>
+        <dd class="mt-1 font-mono text-gray-900">{{ backend ? versionLabel(backend.version) : '读取中…' }} <span v-if="backend?.revision" class="font-sans text-[13px] text-gray-400">{{ backend.revision.slice(0, 7) }}</span></dd>
       </div>
     </dl>
-    <p v-if="mismatched" class="text-sm text-amber-700">前后端版本不同，请确认服务已更新并刷新页面。</p>
+    <p v-if="mismatched" class="status-warning">前后端版本不同，请确认服务已更新并刷新页面。</p>
     <div class="border-t border-gray-100 pt-4 space-y-3">
       <p v-if="latest" class="text-sm text-gray-700">
-        最新稳定版：<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">{{ latest.version }}</a>
+        最新稳定版：<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-600 underline underline-offset-2">{{ latest.version }}</a>
         <span class="ml-2">{{ updateAvailable === null ? '开发版无法自动比较版本' : updateAvailable ? '有可用更新' : '后端已是最新版本' }}</span>
       </p>
-      <div v-if="latest && updateAvailable === true" class="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-2">
-        <h3 class="text-sm font-medium text-gray-900">{{ latest.version }} 更新内容</h3>
-        <ReleaseNotes v-if="latest.notes?.trim()" :notes="latest.notes" class="max-h-64 overflow-y-auto pr-1" />
-        <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">在 GitHub Release 查看详情</a>。</p>
+      <div v-if="latest && updateAvailable === true" class="glass-inset p-4 space-y-2">
+        <h3 class="text-sm font-semibold text-gray-900">{{ latest.version }} 更新内容</h3>
+        <ReleaseNotes v-if="latest.notes?.trim()" :notes="latest.notes" class="max-h-64 overflow-y-auto pr-1 scrollbar-thin" />
+        <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline underline-offset-2">在 GitHub Release 查看详情</a>。</p>
       </div>
       <p v-if="updater" class="text-sm" :class="updater.state === 'failed' ? 'text-red-600' : 'text-gray-500'">{{ updater.message }}<span v-if="updater.version">（{{ updater.version }}）</span><span v-if="updater.progress != null">...{{ updater.progress }}%</span></p>
-      <p v-if="updater && !updater.available" class="text-xs text-gray-500">在 Linux 宿主机的部署目录运行 sudo bash scripts/install-updater.sh，完成一次性安装后即可使用一键更新。</p>
-      <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="updater && !updater.available" class="text-[13px] leading-5 text-gray-500">在 Linux 宿主机的部署目录运行 sudo bash scripts/install-updater.sh，完成一次性安装后即可使用一键更新。</p>
+      <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
       <fieldset :disabled="updating" class="space-y-2">
-        <legend class="mb-2 text-sm font-medium text-gray-700">从何处拉取镜像</legend>
+        <legend class="mb-2 text-sm font-semibold text-gray-700">从何处拉取镜像</legend>
         <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-          <input v-model="imageSource" type="radio" name="update-image-source" value="ghcr" class="h-4 w-4 accent-blue-600" />
+          <input v-model="imageSource" type="radio" name="update-image-source" value="ghcr" class="h-4 w-4" />
           <span>原地址（GHCR）</span>
         </label>
         <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-          <input v-model="imageSource" type="radio" name="update-image-source" value="nju" class="h-4 w-4 accent-blue-600" />
+          <input v-model="imageSource" type="radio" name="update-image-source" value="nju" class="h-4 w-4" />
           <span>南大源</span>
         </label>
-        <p class="text-xs text-gray-500">{{ imageSource === 'ghcr' ? '拉取失败或超过 10 分钟后自动改用南大源，南大源最多等待 40 分钟。' : '本次更新直接从南大源拉取镜像，最多等待 40 分钟。' }}</p>
+        <p class="text-[13px] leading-5 text-gray-500">{{ imageSource === 'ghcr' ? '拉取失败或超过 10 分钟后自动改用南大源，南大源最多等待 40 分钟。' : '本次更新直接从南大源拉取镜像，最多等待 40 分钟。' }}</p>
       </fieldset>
-      <div class="flex flex-wrap gap-3">
-        <button class="btn-secondary" :disabled="checking || updating" @click="checkUpdate">{{ checking ? '正在检查…' : '检查更新' }}</button>
-        <button class="btn-primary" :disabled="!updater?.available || !updateAvailable || updating" @click="requestUpdate">{{ updating ? '正在更新…' : '一键更新' }}</button>
-        <button class="btn-secondary" @click="refresh">刷新状态</button>
-        <button v-if="updater?.state === 'success'" class="btn-secondary" @click="reloadPage">刷新页面</button>
+      <div class="flex flex-wrap gap-2.5">
+        <button type="button" class="btn-secondary btn-compact" :disabled="checking || updating" @click="checkUpdate">{{ checking ? '正在检查…' : '检查更新' }}</button>
+        <button type="button" class="btn-primary btn-compact" :disabled="!updater?.available || !updateAvailable || updating" @click="requestUpdate">{{ updating ? '正在更新…' : '一键更新' }}</button>
+        <button type="button" class="btn-secondary btn-compact" @click="refresh">刷新状态</button>
+        <button v-if="updater?.state === 'success'" type="button" class="btn-secondary btn-compact" @click="reloadPage">刷新页面</button>
       </div>
     </div>
   </section>
 
   <Teleport to="body">
-    <div v-if="confirming" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="closeConfirm">
-      <div ref="dialogElement" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl outline-none">
+    <div v-if="confirming" class="modal-scrim" @click.self="closeConfirm">
+      <div ref="dialogElement" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" class="modal-panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden outline-none">
         <div class="flex items-start justify-between gap-4 border-b border-gray-200 p-5">
           <div>
             <h2 id="update-confirm-title" class="text-lg font-semibold text-gray-900">确认更新到 {{ latest?.version }}</h2>
@@ -178,17 +178,17 @@ onUnmounted(() => {
           </div>
           <button type="button" class="btn-icon" aria-label="关闭更新确认" :disabled="submitting" @click="closeConfirm">✕</button>
         </div>
-        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
-          <h3 class="text-sm font-medium text-gray-700">{{ latest?.version }} 更新内容</h3>
+        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 scrollbar-thin">
+          <h3 class="text-sm font-semibold text-gray-700">{{ latest?.version }} 更新内容</h3>
           <ReleaseNotes v-if="latest?.notes?.trim()" :notes="latest.notes" />
-          <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">在 GitHub Release 查看详情</a>。</p>
-          <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+          <p v-else class="text-sm text-gray-500">该版本暂未提供更新说明，<a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline underline-offset-2">在 GitHub Release 查看详情</a>。</p>
+          <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-5">
-          <a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 underline">在 GitHub 查看 Release</a>
-          <div class="flex gap-3">
-            <button type="button" class="btn-secondary" :disabled="submitting" @click="closeConfirm">取消</button>
-            <button type="button" class="btn-primary" :disabled="submitting" @click="confirmUpdate">{{ submitting ? '正在提交…' : '确认更新' }}</button>
+          <a :href="latest?.url" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 underline underline-offset-2">在 GitHub 查看 Release</a>
+          <div class="flex gap-2.5">
+            <button type="button" class="btn-secondary btn-compact" :disabled="submitting" @click="closeConfirm">取消</button>
+            <button type="button" class="btn-primary btn-compact" :disabled="submitting" @click="confirmUpdate">{{ submitting ? '正在提交…' : '确认更新' }}</button>
           </div>
         </div>
       </div>

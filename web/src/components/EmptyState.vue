@@ -14,23 +14,24 @@ defineEmits<{
 </script>
 
 <template>
-  <div class="flex flex-col items-center justify-center py-12 text-center fade-in">
-    <div v-if="icon" class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4 text-gray-400">
-      <component :is="icon" :size="32" />
+  <div class="empty-state fade-in">
+    <div v-if="icon" class="empty-orb">
+      <component :is="icon" :size="30" />
     </div>
-    
-    <h3 v-if="title" class="text-lg font-medium text-gray-900 mb-1">
+
+    <h3 v-if="title" class="empty-title">
       {{ title }}
     </h3>
-    
-    <p v-if="description" class="text-gray-500 max-w-sm mx-auto mb-6">
+
+    <p v-if="description" class="empty-description">
       {{ description }}
     </p>
 
     <slot />
-    
-    <button 
+
+    <button
       v-if="actionText"
+      type="button"
       @click="$emit('action')"
       class="btn-primary"
     >

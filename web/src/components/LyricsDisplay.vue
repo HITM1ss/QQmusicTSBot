@@ -132,7 +132,7 @@ watch(currentLineIndex, () => {
   if (props.isVisible) {
     scrollToCurrentLine()
   }
-})
+}, { flush: 'post' })
 
 // Get dynamic styling for each line
 function getLineStyle(index: number) {

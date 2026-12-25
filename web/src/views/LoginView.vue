@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LockKeyhole, LogIn, Music, UserRound } from 'lucide-vue-next'
+import { LockKeyhole, LogIn, UserRound } from 'lucide-vue-next'
 import { login, loginAsGuest } from '../auth'
 import { appConfig } from '../appConfig'
+import BrandMark from '../components/BrandMark.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,46 +46,49 @@ async function submit() {
 </script>
 
 <template>
-  <main class="theme-auth-shell min-h-[100dvh] bg-gray-50 flex items-center justify-center px-4 py-10">
-    <section class="theme-auth-panel w-full max-w-sm bg-white border border-gray-200 rounded-lg shadow-sm p-7">
-      <div class="flex items-center gap-3 mb-7">
-        <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center">
-          <Music :size="21" />
-        </div>
-        <div>
-          <h1 class="text-xl font-bold text-gray-900">{{ appConfig.name }}</h1>
-          <p class="text-sm text-gray-500">管理员登录</p>
+  <main class="theme-auth-shell">
+    <section class="theme-auth-panel glass-panel">
+      <div class="auth-brand">
+        <BrandMark :size="48" />
+        <div class="min-w-0">
+          <h1 class="auth-wordmark">{{ appConfig.name }}</h1>
+          <p class="auth-subtitle">TeamSpeak 音乐控制台</p>
         </div>
       </div>
 
-      <form class="space-y-5" @submit.prevent="submit">
+      <div class="auth-copy">
+        <h2 class="auth-heading">管理员登录</h2>
+        <p class="auth-lead">管理 QQ 音乐授权、播放队列与服务配置。</p>
+      </div>
+
+      <form class="space-y-4" @submit.prevent="submit">
         <label class="block">
-          <span class="block text-sm font-medium text-gray-700 mb-1.5">用户名</span>
+          <span class="auth-label">用户名</span>
           <input v-model="username" autocomplete="username" class="input-field w-full" required />
         </label>
         <label class="block">
-          <span class="block text-sm font-medium text-gray-700 mb-1.5">密码</span>
+          <span class="auth-label">密码</span>
           <div class="relative">
-            <LockKeyhole :size="17" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <LockKeyhole :size="17" class="auth-field-icon" />
             <input v-model="password" type="password" autocomplete="current-password" class="input-field w-full pl-10" required autofocus />
           </div>
         </label>
-        <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
+        <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
         <button type="submit" class="btn-primary w-full justify-center" :disabled="submitting || guestSubmitting">
           <LogIn :size="18" />
           {{ submitting ? '正在登录' : '登录' }}
         </button>
       </form>
 
-      <div class="mt-6 pt-5 border-t border-gray-100">
+      <div class="auth-guest">
         <button type="button" class="btn-secondary w-full justify-center" :disabled="submitting || guestSubmitting" @click="enterAsGuest">
           <UserRound :size="18" />
           {{ guestSubmitting ? '正在进入' : '访客登录' }}
         </button>
-        <p class="mt-2 text-xs leading-5 text-gray-500">无需账号，可搜索歌曲、浏览歌单并加入点歌队列。后台设置仅对管理员开放。</p>
+        <p class="auth-hint">无需账号，可搜索歌曲、浏览歌单并加入点歌队列。后台设置仅对管理员开放。</p>
       </div>
 
-      <p class="mt-6 pt-5 border-t border-gray-100 text-xs leading-5 text-gray-500">
+      <p class="auth-footnote">
         首次启动密码记录在后端启动日志和受保护的初始密码文件中。
       </p>
     </section>

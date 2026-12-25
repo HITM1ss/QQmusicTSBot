@@ -4,6 +4,8 @@ A modern Vue.js frontend for the TSBot music player with comprehensive music man
 
 Music navigation uses one sliding selection rectangle. Each click immediately changes its destination, including during an unfinished transition; browser history and playlist detail routes keep the selection in sync. Reduced-motion preferences disable the sliding transition.
 
+The interface uses a dark-first liquid glass theme ("Tidal Glass") over a slow WebGL fluid shader, with a light sea-glass variant available from the top bar. The shader stays behind the workspace as a fixed, pointer-inert layer, falls back to CSS gradients when WebGL is unavailable, caps its rendering resolution and frame rate, pauses when the tab is hidden, and renders a single static frame when `prefers-reduced-motion` is enabled. Theme choice persists in `localStorage`, and a boot script applies the stored class before first paint to avoid a light flash.
+
 System settings include frontend/backend build versions, stable-release checks, and one-click updates for configured Linux/systemd Compose hosts. See [host updater setup](../docs/UPDATING.md). Vite injects `VITE_TSBOT_VERSION` and `VITE_TSBOT_REVISION` during builds and emits `version.json`; local development is labeled as a development build.
 
 The settings page swaps the primary sidebar for its category menu. The primary navigation stays mounted and fades out to the left, while the settings panel slides in from the right over it; the icon-only back button uses the same style as the primary menu items and reverses the transition. The settings content uses the full content area.
@@ -31,7 +33,7 @@ After an update check, the Version & updates panel displays the latest GitHub Re
 - 🎵 **Modern Music Player**: Full-featured player with playback controls, progress bar, and volume control
 - 🎤 **Lyrics Display**: Real-time synchronized lyrics display
 - 📱 **Responsive Design**: Mobile-first design that works on all devices
-- 🎨 **Beautiful UI**: Modern interface built with TailwindCSS and Lucide icons
+- 🎨 **Liquid Glass UI**: Dark-first translucent surfaces, fluid shader backdrop, and a light sea-glass variant built with TailwindCSS and Lucide icons
 - 🔍 **Music Search**: Search and discover QQ Music songs
 - 📋 **Playlist Management**: Drag-and-drop playlist organization
 - ❤️ **Favorites**: Manage your liked songs

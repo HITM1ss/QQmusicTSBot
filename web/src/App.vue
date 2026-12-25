@@ -3,12 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authState, isAdmin, logout } from './auth'
 import MusicPlayer from './components/MusicPlayer.vue'
+import AppBackground from './components/AppBackground.vue'
+import BrandMark from './components/BrandMark.vue'
 import SettingsSidebar from './components/SettingsSidebar.vue'
 import SidebarNavigation from './components/SidebarNavigation.vue'
 import { appConfig } from './appConfig'
 import { applyTheme, getInitialTheme } from './theme'
-import { 
-  Music,
+import {
   Settings,
   Github,
   Moon,
@@ -17,7 +18,7 @@ import {
   LogOut,
   UserRound,
   Menu,
-  X
+  X,
 } from 'lucide-vue-next'
 
 const sidebarOpen = ref(false)
@@ -33,8 +34,34 @@ const isAuthRoute = computed(() => Boolean(route.meta.authPage))
 const isSettingsRoute = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
 const lastNonSettingsPath = ref('/search')
 
+const routeLabels: Record<string, string> = {
+  '/search': '搜索音乐',
+  '/playlists': '歌单广场',
+  '/favorites': '本地收藏',
+  '/queue': '播放队列',
+  '/history': '最近播放',
+}
+
+const sectionTitle = computed(() => {
+  if (route.path.startsWith('/playlist/')) return '歌单详情'
+  if (isSettingsRoute.value) return '管理后台'
+  return routeLabels[route.path] || '音乐控制台'
+})
+
+const accountName = computed(() => {
+  if (!isAdmin.value) return '访客模式'
+  return authState.username || '管理员'
+})
+
+const accountInitial = computed(() => {
+  if (!isAdmin.value) return '访'
+  const name = (authState.username || 'A').trim()
+  return name ? name.slice(0, 1).toUpperCase() : 'A'
+})
+
 watch(() => route.fullPath, path => {
   if (!path.startsWith('/settings')) lastNonSettingsPath.value = path
+  if (!isSettingsRoute.value) sidebarOpen.value = false
 }, { immediate: true })
 watch(isSettingsRoute, active => { sidebarOpen.value = active }, { immediate: true })
 
@@ -64,10 +91,13 @@ function leaveSettings() {
 </script>
 
 <template>
-  <div :class="['app-shell transition-colors duration-300', isLyricsRoute ? 'bg-black h-[100dvh] overflow-hidden' : isAuthRoute ? 'bg-gray-50 min-h-screen' : 'bg-gray-50 h-[100dvh] overflow-hidden pb-[calc(5rem+1px)]']">
+  <div :class="['app-shell', isLyricsRoute ? 'app-shell--lyrics' : isAuthRoute ? 'app-shell--auth' : 'app-shell--workspace']">
+    <AppBackground />
+
     <RouterView v-if="isAuthRoute" />
+
     <template v-if="isLyricsRoute">
-      <div class="h-full relative z-0">
+      <div class="relative z-0 h-full">
         <RouterView v-slot="{ Component, route: currentRoute }">
           <Transition name="route-shell" mode="out-in">
             <div :key="currentRoute.fullPath" class="route-shell-stage h-full min-h-0">
@@ -79,67 +109,69 @@ function leaveSettings() {
     </template>
 
     <template v-else-if="!isAuthRoute">
-      <!-- Mobile sidebar backdrop -->
-      <div 
-        v-if="sidebarOpen" 
-        class="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+      <div
+        v-if="sidebarOpen"
+        class="mobile-backdrop lg:hidden"
+        aria-hidden="true"
         @click="toggleSidebar"
       ></div>
-      
-      <!-- Sidebar -->
-      <aside 
-        :class="[
-          'theme-sidebar-shell fixed top-0 left-0 h-full w-64 pb-[calc(5rem+1px)] bg-white/95 backdrop-blur-sm border-r border-gray-200 z-50 transform transition-transform duration-300 ease-out shadow-[4px_0_24px_rgba(0,0,0,0.02)]',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        ]"
-      >
-        <div class="flex h-full flex-col overflow-hidden">
-          <!-- Logo/Brand -->
-          <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100">
-            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 bg-gradient-to-tr from-blue-600 to-indigo-500 rounded-lg flex items-center justify-center text-white shadow-md shadow-blue-200">
-                <Music :size="18" fill="currentColor" />
+
+      <aside :class="['theme-sidebar-shell', { 'is-open': sidebarOpen }]">
+        <div class="theme-sidebar-panel glass-panel">
+          <div class="sidebar-brand">
+            <div class="flex min-w-0 items-center gap-3">
+              <BrandMark :size="38" />
+              <div class="min-w-0">
+                <h1 class="brand-wordmark truncate">{{ appName }}</h1>
+                <p class="brand-subtitle">TeamSpeak 音乐电台</p>
               </div>
-              <h1 class="text-lg font-bold text-gray-900 tracking-tight">{{ appName }}</h1>
             </div>
-            <button 
+            <button
+              type="button"
+              class="theme-toolbar-btn lg:hidden"
+              aria-label="关闭导航"
+              title="关闭导航"
               @click="toggleSidebar"
-              class="lg:hidden p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <X :size="20" />
             </button>
           </div>
-          
-          <div class="relative flex-1 min-h-0 overflow-hidden">
-            <!-- Keep the primary menu mounted while settings is open so it can fade out to the left. -->
+
+          <div class="relative min-h-0 flex-1 overflow-hidden">
             <div
               :inert="isSettingsRoute"
               :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': isSettingsRoute }]"
             >
-              <!-- Navigation -->
               <SidebarNavigation />
 
-              <!-- User/Settings Footer -->
-              <div class="theme-sidebar-footer p-4 border-t border-gray-100 bg-gray-50/50">
-                <p class="px-3 mb-2 text-xs text-gray-500">{{ isAdmin ? `管理员 · ${authState.username}` : '访客点歌' }}</p>
-                <RouterLink
-                  v-if="isAdmin"
-                  to="/settings"
-                  class="nav-item"
-                  active-class="nav-item-active"
-                >
-                  <Settings :size="20" />
-                  <span>设置</span>
-                </RouterLink>
-                <RouterLink v-else to="/login" class="nav-item">
-                  <LogIn :size="20" />
-                  <span>管理员登录</span>
-                </RouterLink>
-                <button type="button" class="nav-item w-full" @click="signOut">
-                  <LogOut :size="20" />
-                  <span>{{ isAdmin ? '退出登录' : '退出访客' }}</span>
-                </button>
-                <p v-if="sessionError" class="px-3 text-xs text-red-600" role="alert">{{ sessionError }}</p>
+              <div class="theme-sidebar-footer">
+                <div class="account-block">
+                  <span class="account-avatar" aria-hidden="true">{{ accountInitial }}</span>
+                  <div class="min-w-0">
+                    <p class="account-name truncate">{{ accountName }}</p>
+                    <p class="account-role">{{ isAdmin ? '管理员' : '访客点歌' }}</p>
+                  </div>
+                </div>
+                <div class="space-y-1">
+                  <RouterLink
+                    v-if="isAdmin"
+                    to="/settings"
+                    class="nav-item"
+                    active-class="nav-item-active"
+                  >
+                    <Settings :size="18" />
+                    <span>设置</span>
+                  </RouterLink>
+                  <RouterLink v-else to="/login" class="nav-item">
+                    <LogIn :size="18" />
+                    <span>管理员登录</span>
+                  </RouterLink>
+                  <button type="button" class="nav-item w-full" @click="signOut">
+                    <LogOut :size="18" />
+                    <span>{{ isAdmin ? '退出登录' : '退出访客' }}</span>
+                  </button>
+                </div>
+                <p v-if="sessionError" class="account-error" role="alert">{{ sessionError }}</p>
               </div>
             </div>
             <Transition name="settings-sidebar">
@@ -148,57 +180,62 @@ function leaveSettings() {
           </div>
         </div>
       </aside>
-      
-      <!-- Main content -->
-      <!-- Keep the content and fixed player's 5rem + border within one viewport. -->
-      <div class="lg:ml-64 flex flex-col h-full min-h-0">
-        <!-- Top bar -->
-        <header class="theme-topbar-shell bg-white border-b border-gray-200 px-4 md:px-6 py-3 md:py-4 flex-shrink-0 flex items-center justify-between">
-          <div class="flex items-center gap-4">
-            <button 
+
+      <div class="theme-main-shell">
+        <header class="theme-topbar-shell glass-panel">
+          <div class="topbar-context">
+            <button
+              type="button"
+              class="theme-toolbar-btn lg:hidden"
+              aria-label="打开导航"
+              title="打开导航"
               @click="toggleSidebar"
-              class="lg:hidden p-2 text-gray-500 hover:text-gray-700 -ml-2"
             >
               <Menu :size="20" />
             </button>
-            <span v-if="!isAdmin" class="flex items-center gap-2 text-sm text-gray-500"><UserRound :size="16" />访客点歌</span>
+            <span class="topbar-app-name">{{ appName }}</span>
+            <span class="topbar-sep" aria-hidden="true">/</span>
+            <span class="topbar-page-title">{{ sectionTitle }}</span>
+            <span v-if="!isAdmin" class="guest-indicator">
+              <UserRound :size="15" />
+              访客点歌
+            </span>
           </div>
-          
-          <div class="flex items-center gap-2">
+
+          <div class="flex items-center gap-1">
             <a
               href="https://github.com/HITM1ss/QQmusicTSBot"
               target="_blank"
               rel="noreferrer"
-              class="theme-toolbar-btn p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              class="theme-toolbar-btn"
               title="GitHub 仓库"
+              aria-label="GitHub 仓库"
             >
-              <Github :size="20" />
+              <Github :size="19" />
             </a>
             <button
               type="button"
-              :class="[
-                'theme-toolbar-btn p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors',
-                isDarkMode ? 'theme-toolbar-btn-active' : ''
-              ]"
+              :class="['theme-toolbar-btn', isDarkMode ? 'theme-toolbar-btn-active' : '']"
               :title="isDarkMode ? '切换到浅色模式' : '切换到夜间模式'"
+              :aria-label="isDarkMode ? '切换到浅色模式' : '切换到夜间模式'"
               @click="toggleTheme"
             >
-              <Moon v-if="!isDarkMode" :size="20" />
-              <Sun v-else :size="20" />
+              <Moon v-if="!isDarkMode" :size="19" />
+              <Sun v-else :size="19" />
             </button>
             <RouterLink
               v-if="isAdmin"
               to="/settings"
-              class="theme-toolbar-btn p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              class="theme-toolbar-btn"
               title="设置"
+              aria-label="设置"
             >
-              <Settings :size="20" />
+              <Settings :size="19" />
             </RouterLink>
           </div>
         </header>
-        
-        <!-- Content area -->
-        <main class="flex-1 min-h-0 relative z-0">
+
+        <main class="relative z-0 min-h-0 flex-1">
           <RouterView v-slot="{ Component, route: currentRoute }">
             <Transition name="route-shell" mode="out-in">
               <div :key="currentRoute.fullPath" class="route-shell-stage h-full min-h-0">
@@ -209,8 +246,7 @@ function leaveSettings() {
         </main>
       </div>
     </template>
-    
-    <!-- Music Player -->
+
     <MusicPlayer v-if="!isLyricsRoute && !isAuthRoute" />
   </div>
 </template>
