@@ -187,8 +187,8 @@ class RuntimeSettingsTests(unittest.TestCase):
 
     def test_style_settings_are_public_and_custom_css_can_be_disabled(self) -> None:
         style = style_payload(self.session)
-        self.assertEqual(24, style["glass_blur"])
-        self.assertEqual(160, style["glass_saturation"])
+        self.assertEqual(4, style["glass_blur"])
+        self.assertEqual(100, style["glass_saturation"])
         self.assertEqual(100, style["glass_opacity"])
         self.assertTrue(style["background_enabled"])
         self.assertEqual(100, style["background_speed"])
@@ -216,6 +216,81 @@ class RuntimeSettingsTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             update_settings(self.session, {"style.custom_css": "x" * 20001})
         self.assertEqual(422, raised.exception.status_code)
+
+    def test_extended_style_settings_cover_shader_and_glass_parameters(self) -> None:
+        style = style_payload(self.session)
+        self.assertEqual("#9fd4f2", style["glass_tint"])
+        self.assertEqual("#1c6fb0", style["accent_light"])
+        self.assertEqual("#8ee8ff", style["accent_dark"])
+        self.assertEqual("#050d0f", style["shader_color_primary"])
+        self.assertEqual("#2a383c", style["shader_color_glow"])
+        self.assertEqual("#d9804a", style["shader_color_warm"])
+        self.assertEqual("#050b13", style["shader_bg_dark"])
+        self.assertEqual("#fafeff", style["shader_bg_light"])
+        self.assertEqual(100, style["shader_flow"])
+        self.assertEqual(100, style["shader_scale"])
+        self.assertEqual(75, style["shader_detail"])
+        self.assertEqual(100, style["shader_caustic"])
+        self.assertEqual(100, style["shader_glow"])
+        self.assertEqual(100, style["shader_grain"])
+        self.assertEqual(100, style["shader_vignette"])
+        self.assertEqual(0, style["shader_hue"])
+        self.assertEqual(100, style["shader_saturation"])
+        self.assertEqual(100, style["shader_brightness"])
+        self.assertEqual(100, style["shader_contrast"])
+        self.assertEqual(100, style["glass_refraction"])
+        self.assertEqual(100, style["glass_highlight"])
+        self.assertEqual(100, style["glass_edge"])
+        self.assertEqual(100, style["glass_brightness"])
+        self.assertEqual(105, style["glass_contrast"])
+        self.assertEqual(100, style["glass_shadow"])
+        self.assertEqual(24, style["glass_radius"])
+        self.assertTrue(style["grid_enabled"])
+        self.assertEqual(55, style["grid_size"])
+        self.assertEqual(100, style["grid_opacity"])
+        self.assertEqual(100, style["font_scale"])
+
+        effects = update_settings(
+            self.session,
+            {
+                "style.shader_color_primary": "#FF3366",
+                "style.shader_flow": 150,
+                "style.shader_hue": -45,
+                "style.glass_tint": "#00AAFF",
+                "style.grid_enabled": False,
+                "style.accent_dark": "#FFCC00",
+            },
+        )
+        self.assertNotIn("voice", effects)
+        style = style_payload(self.session)
+        self.assertEqual("#ff3366", style["shader_color_primary"])
+        self.assertEqual(150, style["shader_flow"])
+        self.assertEqual(-45, style["shader_hue"])
+        self.assertEqual("#00aaff", style["glass_tint"])
+        self.assertFalse(style["grid_enabled"])
+        self.assertEqual("#ffcc00", style["accent_dark"])
+
+        for key, bad in (
+            ("style.shader_color_primary", "red"),
+            ("style.shader_color_primary", "#12345"),
+            ("style.glass_tint", "rgb(0,0,0)"),
+            ("style.shader_hue", 181),
+            ("style.shader_saturation", -1),
+            ("style.shader_detail", 101),
+            ("style.glass_radius", 8),
+            ("style.grid_size", 120),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                update_settings(self.session, {key: bad})
+            self.assertEqual(422, raised.exception.status_code, key)
+
+        fields = {field["key"]: field for field in settings_payload(self.session)["fields"]}
+        self.assertEqual("color", fields["style.shader_color_primary"]["control"])
+        self.assertEqual("shader-color", fields["style.shader_color_primary"]["section"])
+        self.assertEqual("range", fields["style.shader_flow"]["control"])
+        self.assertEqual("shader-motion", fields["style.shader_flow"]["section"])
+        self.assertEqual("glass", fields["style.glass_refraction"]["section"])
+        self.assertEqual("custom", fields["style.custom_css"]["section"])
 
     def test_legacy_default_app_name_is_migrated(self) -> None:
         definition = DEFINITION_BY_KEY["web.app_name"]

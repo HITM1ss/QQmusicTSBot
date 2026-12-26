@@ -41,42 +41,205 @@ class SettingDefinition:
     step: float | None = None
     unit: str = ""
     max_length: int | None = None
+    section: str = ""
 
 
 STYLE_DEFINITIONS: tuple[SettingDefinition, ...] = (
+    # ---- 玻璃材质 ----
     SettingDefinition(
-        "style.glass_blur", "style", "磨砂模糊", type="integer", default=24,
-        minimum=0, maximum=48, control="range", step=1, unit="px",
+        "style.glass_blur", "style", "磨砂模糊", type="integer", default=4,
+        minimum=0, maximum=48, control="range", step=1, unit="px", section="glass",
         help="玻璃面板的背景模糊半径，0 表示关闭模糊。",
     ),
     SettingDefinition(
-        "style.glass_saturation", "style", "玻璃饱和度", type="integer", default=160,
-        minimum=100, maximum=220, control="range", step=5, unit="%",
+        "style.glass_saturation", "style", "玻璃饱和度", type="integer", default=100,
+        minimum=100, maximum=220, control="range", step=5, unit="%", section="glass",
         help="透过玻璃看到的背景色彩饱和程度。",
     ),
     SettingDefinition(
         "style.glass_opacity", "style", "玻璃不透明度", type="integer", default=100,
-        minimum=40, maximum=120, control="range", step=5, unit="%",
+        minimum=40, maximum=120, control="range", step=5, unit="%", section="glass",
         help="控制所有玻璃面板的填充浓度，越高越不透明、越容易阅读。",
     ),
     SettingDefinition(
+        "style.glass_brightness", "style", "玻璃亮度", type="integer", default=100,
+        minimum=80, maximum=130, control="range", step=1, unit="%", section="glass",
+        help="玻璃背景滤镜的亮度增益，越高越明亮。",
+    ),
+    SettingDefinition(
+        "style.glass_contrast", "style", "玻璃对比度", type="integer", default=105,
+        minimum=80, maximum=140, control="range", step=1, unit="%", section="glass",
+        help="玻璃背景滤镜的对比度，略高能让折射边缘更清晰。",
+    ),
+    SettingDefinition(
+        "style.glass_highlight", "style", "边缘高光", type="integer", default=100,
+        minimum=0, maximum=150, control="range", step=5, unit="%", section="glass",
+        help="45° 边缘高光的强度，0 表示关闭高光。",
+    ),
+    SettingDefinition(
+        "style.glass_refraction", "style", "折射描边", type="integer", default=100,
+        minimum=0, maximum=150, control="range", step=5, unit="%", section="glass",
+        help="内层折射描边的强度，模拟厚玻璃边缘的明暗弯折。",
+    ),
+    SettingDefinition(
+        "style.glass_edge", "style", "玻璃描边", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=5, unit="%", section="glass",
+        help="玻璃面板外圈描边的强度。",
+    ),
+    SettingDefinition(
+        "style.glass_tint", "style", "玻璃色调", type="string", default="#9fd4f2",
+        control="color", section="glass",
+        help="给所有玻璃面板叠加的色调，与主题明暗自动融合。",
+    ),
+    SettingDefinition(
+        "style.glass_tint_strength", "style", "色调浓度", type="integer", default=35,
+        minimum=0, maximum=100, control="range", step=5, unit="%", section="glass",
+        help="玻璃色调的叠加比例，0 表示不使用色调。",
+    ),
+    SettingDefinition(
+        "style.glass_shadow", "style", "投影强度", type="integer", default=100,
+        minimum=0, maximum=150, control="range", step=5, unit="%", section="glass",
+        help="玻璃面板外部投影的浓度。",
+    ),
+    SettingDefinition(
+        "style.glass_radius", "style", "圆角大小", type="integer", default=24,
+        minimum=12, maximum=36, control="range", step=1, unit="px", section="glass",
+        help="玻璃面板、卡片与输入框的基础圆角。",
+    ),
+    # ---- 主题强调色 ----
+    SettingDefinition(
+        "style.accent_light", "style", "强调色（浅色主题）", type="string", default="#1c6fb0",
+        control="color", section="color",
+        help="浅色主题下按钮、选中项与图标的主色，深浅渐变会自动推导。",
+    ),
+    SettingDefinition(
+        "style.accent_dark", "style", "强调色（深色主题）", type="string", default="#8ee8ff",
+        control="color", section="color",
+        help="深色主题下按钮、选中项与图标的主色，深浅渐变会自动推导。",
+    ),
+    # ---- 背景与网格 ----
+    SettingDefinition(
         "style.background_enabled", "style", "动态流体背景", type="boolean", default=True,
-        control="switch",
+        control="switch", section="backdrop",
         help="关闭后隐藏 WebGL 流体背景，仅保留主题渐变底色。",
     ),
     SettingDefinition(
         "style.background_speed", "style", "背景流速", type="integer", default=100,
-        minimum=0, maximum=200, control="range", step=10, unit="%",
+        minimum=0, maximum=200, control="range", step=10, unit="%", section="backdrop",
         help="流体背景的动画速度，0 表示静止画面。",
     ),
     SettingDefinition(
+        "style.grid_enabled", "style", "网格底纹", type="boolean", default=True,
+        control="switch", section="backdrop",
+        help="在流体背景上叠加网格底纹，为玻璃提供可折射的层次。",
+    ),
+    SettingDefinition(
+        "style.grid_size", "style", "网格尺寸", type="integer", default=55,
+        minimum=30, maximum=90, control="range", step=5, unit="px", section="backdrop",
+        help="网格底纹的间距。",
+    ),
+    SettingDefinition(
+        "style.grid_opacity", "style", "网格强度", type="integer", default=100,
+        minimum=0, maximum=100, control="range", step=5, unit="%", section="backdrop",
+        help="网格底纹的不透明度。",
+    ),
+    SettingDefinition(
+        "style.font_scale", "style", "界面字号缩放", type="integer", default=100,
+        minimum=85, maximum=115, control="range", step=1, unit="%", section="backdrop",
+        help="整体缩放界面字号与间距，100% 为默认大小。",
+    ),
+    # ---- 着色器配色 ----
+    SettingDefinition(
+        "style.shader_bg_dark", "style", "深色底色", type="string", default="#050b13",
+        control="color", section="shader-color",
+        help="深色主题下着色器的基础底色。",
+    ),
+    SettingDefinition(
+        "style.shader_bg_light", "style", "浅色底色", type="string", default="#fafeff",
+        control="color", section="shader-color",
+        help="浅色主题下着色器的基础底色。",
+    ),
+    SettingDefinition(
+        "style.shader_color_primary", "style", "流体主色", type="string", default="#050d0f",
+        control="color", section="shader-color",
+        help="流体主体的颜色。",
+    ),
+    SettingDefinition(
+        "style.shader_color_glow", "style", "高光与焦散色", type="string", default="#2a383c",
+        control="color", section="shader-color",
+        help="焦散光纹、冷色辉光与浅色主题高光的颜色。",
+    ),
+    SettingDefinition(
+        "style.shader_color_warm", "style", "暖色光晕", type="string", default="#d9804a",
+        control="color", section="shader-color",
+        help="右上角暖色余晖的颜色。",
+    ),
+    # ---- 着色器动画 ----
+    SettingDefinition(
+        "style.shader_flow", "style", "流动扭曲", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=10, unit="%", section="shader-motion",
+        help="流体域扭曲与漂移的强度，0 表示画面静止。",
+    ),
+    SettingDefinition(
+        "style.shader_scale", "style", "纹理缩放", type="integer", default=100,
+        minimum=50, maximum=200, control="range", step=10, unit="%", section="shader-motion",
+        help="流体纹理的缩放比例，越大纹理越细密。",
+    ),
+    SettingDefinition(
+        "style.shader_detail", "style", "细节层次", type="integer", default=75,
+        minimum=0, maximum=100, control="range", step=5, unit="%", section="shader-motion",
+        help="分形噪声的叠加层数，越高细节越丰富。",
+    ),
+    SettingDefinition(
+        "style.shader_caustic", "style", "焦散光纹", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=10, unit="%", section="shader-motion",
+        help="焦散光线的亮度。",
+    ),
+    SettingDefinition(
+        "style.shader_glow", "style", "光晕强度", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=10, unit="%", section="shader-motion",
+        help="流体主体、辉光与暖色光晕的强度。",
+    ),
+    SettingDefinition(
+        "style.shader_grain", "style", "颗粒噪点", type="integer", default=100,
+        minimum=0, maximum=100, control="range", step=10, unit="%", section="shader-motion",
+        help="画面颗粒感强度。",
+    ),
+    SettingDefinition(
+        "style.shader_vignette", "style", "暗角强度", type="integer", default=100,
+        minimum=0, maximum=150, control="range", step=10, unit="%", section="shader-motion",
+        help="画面四周暗角与边缘过渡的强度。",
+    ),
+    # ---- 着色器调色 ----
+    SettingDefinition(
+        "style.shader_hue", "style", "色相偏移", type="integer", default=0,
+        minimum=-180, maximum=180, control="range", step=5, unit="°", section="shader-grade",
+        help="旋转着色器最终颜色的色相。",
+    ),
+    SettingDefinition(
+        "style.shader_saturation", "style", "着色器饱和度", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=5, unit="%", section="shader-grade",
+        help="着色器最终颜色的饱和度，0 为黑白。",
+    ),
+    SettingDefinition(
+        "style.shader_brightness", "style", "着色器亮度", type="integer", default=100,
+        minimum=50, maximum=150, control="range", step=5, unit="%", section="shader-grade",
+        help="着色器最终颜色的亮度。",
+    ),
+    SettingDefinition(
+        "style.shader_contrast", "style", "着色器对比度", type="integer", default=100,
+        minimum=50, maximum=150, control="range", step=5, unit="%", section="shader-grade",
+        help="着色器最终颜色的对比度。",
+    ),
+    # ---- 自定义 CSS ----
+    SettingDefinition(
         "style.custom_css_enabled", "style", "启用自定义 CSS", type="boolean", default=True,
-        control="switch",
+        control="switch", section="custom",
         help="临时停用自定义样式而无需删除已保存的 CSS。",
     ),
     SettingDefinition(
         "style.custom_css", "style", "自定义 CSS", type="multiline", default="",
-        control="code", max_length=20000,
+        control="code", max_length=20000, section="custom",
         help="追加到页面末尾的样式，对所有访问者生效。支持 CSS 变量覆盖，例如 --glass-blur-base、--accent。",
     ),
 )
@@ -220,6 +383,10 @@ def validate_value(definition: SettingDefinition, value: Any) -> Any:
             raise ValueError(f"不能超过 {definition.max_length} 个字符")
         if definition.type == "url" and not re.match(r"^https?://", value, re.IGNORECASE):
             raise ValueError("必须是 http:// 或 https:// 地址")
+        if definition.control == "color":
+            if not re.match(r"^#[0-9a-fA-F]{6}$", value):
+                raise ValueError("必须是 #RRGGBB 格式的颜色")
+            value = value.lower()
         if definition.options and value.upper() not in definition.options:
             raise ValueError("不支持的选项")
         if definition.options:
@@ -400,6 +567,7 @@ def settings_payload(session: Session) -> dict[str, Any]:
             "options": list(definition.options),
             "help": definition.help,
             "control": definition.control,
+            "section": definition.section,
             "step": definition.step,
             "unit": definition.unit,
             "max_length": definition.max_length,
