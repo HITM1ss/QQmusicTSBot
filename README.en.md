@@ -13,6 +13,7 @@ TSBot is a TeamSpeak music bot. The backend uses QQ Music for song search, playl
 - Token-protected external API for search, queue, status, and history operations
 - Channel welcome message: automatically sent when someone joins the bot's channel, configurable under Settings → MusicBot settings (supports the `{name}` placeholder)
 - Message templates: all chat-command reply text is configurable under Settings → Message templates (supports placeholders such as `{name}`)
+- Appearance: the console uses a liquid-glass theme with a fluid background, tunable under Settings → Style (blur, saturation, opacity, background speed, and custom CSS)
 - Channel auto-play: when someone enters the bot's channel it starts shuffled playback of the current queue; when the channel is empty playback stops
 
 ## Architecture

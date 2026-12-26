@@ -37,6 +37,49 @@ class SettingDefinition:
     options: tuple[str, ...] = ()
     help: str = ""
     backend_attr: str = ""
+    control: str = ""
+    step: float | None = None
+    unit: str = ""
+    max_length: int | None = None
+
+
+STYLE_DEFINITIONS: tuple[SettingDefinition, ...] = (
+    SettingDefinition(
+        "style.glass_blur", "style", "磨砂模糊", type="integer", default=24,
+        minimum=0, maximum=48, control="range", step=1, unit="px",
+        help="玻璃面板的背景模糊半径，0 表示关闭模糊。",
+    ),
+    SettingDefinition(
+        "style.glass_saturation", "style", "玻璃饱和度", type="integer", default=160,
+        minimum=100, maximum=220, control="range", step=5, unit="%",
+        help="透过玻璃看到的背景色彩饱和程度。",
+    ),
+    SettingDefinition(
+        "style.glass_opacity", "style", "玻璃不透明度", type="integer", default=100,
+        minimum=40, maximum=120, control="range", step=5, unit="%",
+        help="控制所有玻璃面板的填充浓度，越高越不透明、越容易阅读。",
+    ),
+    SettingDefinition(
+        "style.background_enabled", "style", "动态流体背景", type="boolean", default=True,
+        control="switch",
+        help="关闭后隐藏 WebGL 流体背景，仅保留主题渐变底色。",
+    ),
+    SettingDefinition(
+        "style.background_speed", "style", "背景流速", type="integer", default=100,
+        minimum=0, maximum=200, control="range", step=10, unit="%",
+        help="流体背景的动画速度，0 表示静止画面。",
+    ),
+    SettingDefinition(
+        "style.custom_css_enabled", "style", "启用自定义 CSS", type="boolean", default=True,
+        control="switch",
+        help="临时停用自定义样式而无需删除已保存的 CSS。",
+    ),
+    SettingDefinition(
+        "style.custom_css", "style", "自定义 CSS", type="multiline", default="",
+        control="code", max_length=20000,
+        help="追加到页面末尾的样式，对所有访问者生效。支持 CSS 变量覆盖，例如 --glass-blur-base、--accent。",
+    ),
+)
 
 
 DEFINITIONS: tuple[SettingDefinition, ...] = (
@@ -71,6 +114,8 @@ DEFINITIONS: tuple[SettingDefinition, ...] = (
 )
 
 
+DEFINITIONS = DEFINITIONS + STYLE_DEFINITIONS
+
 DEFINITIONS = DEFINITIONS + tuple(
     SettingDefinition(
         f"messages.{name}", "messages", label, type="multiline", default=default, help=help_text,
@@ -79,6 +124,9 @@ DEFINITIONS = DEFINITIONS + tuple(
 )
 
 DEFINITION_BY_KEY = {definition.key: definition for definition in DEFINITIONS}
+PUBLIC_STYLE_KEYS: tuple[str, ...] = tuple(
+    definition.key for definition in STYLE_DEFINITIONS
+)
 PENDING_EFFECTS_KEY = "__runtime.pending_effects"
 
 
@@ -168,6 +216,8 @@ def validate_value(definition: SettingDefinition, value: Any) -> Any:
         value = str(value).strip()
         if definition.key == "web.app_name" and not value:
             raise ValueError("界面名称不能为空")
+        if definition.max_length is not None and len(value) > definition.max_length:
+            raise ValueError(f"不能超过 {definition.max_length} 个字符")
         if definition.type == "url" and not re.match(r"^https?://", value, re.IGNORECASE):
             raise ValueError("必须是 http:// 或 https:// 地址")
         if definition.options and value.upper() not in definition.options:
@@ -320,6 +370,18 @@ def voice_config_revision() -> str:
     return str(values.get("TSBOT_VOICE_CONFIG_REVISION") or "")
 
 
+def style_payload(session: Session) -> dict[str, Any]:
+    """Appearance settings that are safe to expose to every signed-in visitor."""
+    result: dict[str, Any] = {}
+    for key in PUBLIC_STYLE_KEYS:
+        definition = DEFINITION_BY_KEY[key]
+        value = get_value(session, definition)
+        if key == "style.custom_css" and not get_value(session, DEFINITION_BY_KEY["style.custom_css_enabled"]):
+            value = ""
+        result[key.removeprefix("style.")] = value
+    return result
+
+
 def settings_payload(session: Session) -> dict[str, Any]:
     fields: list[dict[str, Any]] = []
     for definition in DEFINITIONS:
@@ -337,6 +399,11 @@ def settings_payload(session: Session) -> dict[str, Any]:
             "maximum": definition.maximum,
             "options": list(definition.options),
             "help": definition.help,
+            "control": definition.control,
+            "step": definition.step,
+            "unit": definition.unit,
+            "max_length": definition.max_length,
+            "default": None if definition.sensitive else definition.default,
         })
     return {
         "fields": fields,

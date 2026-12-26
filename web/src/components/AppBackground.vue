@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { THEME_EVENT } from '../theme'
+
+const props = withDefaults(defineProps<{
+  enabled?: boolean
+  speed?: number
+}>(), {
+  enabled: true,
+  speed: 100,
+})
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const stage = ref<HTMLDivElement | null>(null)
@@ -22,7 +30,6 @@ precision mediump float;
 
 uniform vec2 uResolution;
 uniform float uTime;
-uniform vec2 uPointer;
 uniform float uDark;
 
 float hash21(vec2 p) {
@@ -58,9 +65,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy / uResolution.xy;
   vec2 p = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
   float t = uTime * 0.045;
-  vec2 pointer = uPointer * 0.26;
-
-  vec2 q = p + pointer;
+  vec2 q = p;
 
   vec2 w1 = vec2(
     fbm(q * 1.12 + vec2(1.7, 0.4) + vec2(t * 0.85, -t * 0.55)),
@@ -134,23 +139,19 @@ let buffer: WebGLBuffer | null = null
 let resizeObserver: ResizeObserver | null = null
 let rafId = 0
 let lastFrame = 0
-let startTime = 0
+let elapsed = 0
 let disposed = false
 let running = false
 let reducedMotion = false
 let darkTheme = true
 let width = 1
 let height = 1
-let pointerTargetX = 0
-let pointerTargetY = 0
-let pointerX = 0
-let pointerY = 0
+let speedMultiplier = 1
 let uniforms: {
   resolution: WebGLUniformLocation | null
   time: WebGLUniformLocation | null
-  pointer: WebGLUniformLocation | null
   dark: WebGLUniformLocation | null
-} = { resolution: null, time: null, pointer: null, dark: null }
+} = { resolution: null, time: null, dark: null }
 
 const FRAME_INTERVAL = 1000 / 30
 
@@ -212,7 +213,6 @@ function setup() {
   uniforms = {
     resolution: gl.getUniformLocation(program, 'uResolution'),
     time: gl.getUniformLocation(program, 'uTime'),
-    pointer: gl.getUniformLocation(program, 'uPointer'),
     dark: gl.getUniformLocation(program, 'uDark'),
   }
 
@@ -237,7 +237,7 @@ function resize() {
     element.height = height
   }
   if (gl) gl.viewport(0, 0, width, height)
-  if (reducedMotion) draw(18)
+  if (!running) draw(elapsed + 12)
 }
 
 function draw(seconds: number) {
@@ -245,29 +245,25 @@ function draw(seconds: number) {
   gl.useProgram(program)
   gl.uniform2f(uniforms.resolution, width, height)
   gl.uniform1f(uniforms.time, seconds)
-  gl.uniform2f(uniforms.pointer, pointerX, pointerY)
   gl.uniform1f(uniforms.dark, darkTheme ? 1 : 0)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
 }
 
 function tick(now: number) {
-  if (disposed || !running) return
+  if (!running || disposed) return
   rafId = window.requestAnimationFrame(tick)
   if (now - lastFrame < FRAME_INTERVAL) return
+  const delta = lastFrame ? Math.min(now - lastFrame, 250) : 0
   lastFrame = now
-  if (!startTime) startTime = now
-  const elapsed = (now - startTime) / 1000
-  pointerX += (pointerTargetX - pointerX) * 0.045
-  pointerY += (pointerTargetY - pointerY) * 0.045
+  elapsed += (delta / 1000) * speedMultiplier
   draw(elapsed + 12)
 }
 
 function start() {
-  if (disposed || reducedMotion || running || document.hidden) return
+  if (disposed || reducedMotion || running || document.hidden || !props.enabled || speedMultiplier <= 0) return
   if (!gl) return
   running = true
   lastFrame = 0
-  startTime = 0
   rafId = window.requestAnimationFrame(tick)
 }
 
@@ -281,19 +277,12 @@ function stop() {
 
 function handleVisibility() {
   if (document.hidden) stop()
-  else if (reducedMotion) draw(18)
   else start()
-}
-
-function handlePointerMove(event: PointerEvent) {
-  if (reducedMotion || event.pointerType === 'touch') return
-  pointerTargetX = (event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2
-  pointerTargetY = (event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2
 }
 
 function handleThemeChange() {
   darkTheme = document.documentElement.classList.contains('theme-dark')
-  if (reducedMotion) draw(18)
+  if (!running) draw(elapsed + 12)
 }
 
 function handleContextLost(event: Event) {
@@ -308,13 +297,29 @@ function handleMotionChange() {
   reducedMotion = motionQuery?.matches ?? false
   if (reducedMotion) {
     stop()
-    draw(18)
+    draw(elapsed + 12)
   } else {
     start()
   }
 }
 
+watch(() => props.speed, value => {
+  speedMultiplier = Math.max(0, Math.min(4, Number(value ?? 100) / 100))
+  if (speedMultiplier <= 0) {
+    stop()
+    draw(elapsed + 12)
+  } else {
+    start()
+  }
+})
+
+watch(() => props.enabled, enabled => {
+  if (enabled) start()
+  else stop()
+})
+
 onMounted(() => {
+  speedMultiplier = Math.max(0, Math.min(4, Number(props.speed ?? 100) / 100))
   darkTheme = document.documentElement.classList.contains('theme-dark')
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   reducedMotion = motionQuery.matches
@@ -337,12 +342,10 @@ onMounted(() => {
     resizeObserver.observe(stageElement)
   }
   window.addEventListener('resize', resize, { passive: true })
-  window.addEventListener('pointermove', handlePointerMove, { passive: true })
   window.addEventListener(THEME_EVENT, handleThemeChange)
   document.addEventListener('visibilitychange', handleVisibility)
 
-  if (reducedMotion) draw(18)
-  else start()
+  start()
 })
 
 onBeforeUnmount(() => {
@@ -353,7 +356,6 @@ onBeforeUnmount(() => {
   const element = canvas.value
   element?.removeEventListener('webglcontextlost', handleContextLost)
   window.removeEventListener('resize', resize)
-  window.removeEventListener('pointermove', handlePointerMove)
   window.removeEventListener(THEME_EVENT, handleThemeChange)
   document.removeEventListener('visibilitychange', handleVisibility)
   if (motionQuery) {
@@ -373,7 +375,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="stage"
-    :class="['ambient-stage', { 'ambient-stage--fallback': failed }]"
+    :class="['ambient-stage', { 'ambient-stage--fallback': failed, 'ambient-stage--off': !enabled }]"
     aria-hidden="true"
   >
     <canvas ref="canvas" class="ambient-canvas"></canvas>
@@ -391,6 +393,14 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: var(--ambient-fallback, #050b13);
   isolation: isolate;
+}
+
+.ambient-stage--off .ambient-canvas {
+  display: none;
+}
+
+.ambient-stage--off .ambient-wash {
+  opacity: 0.32;
 }
 
 .ambient-canvas {

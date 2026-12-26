@@ -4,8 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { Bot, Check, Eye, EyeOff, FileText, Image as ImageIcon, KeyRound, LogOut, RefreshCw, Save, ServerCog, Trash2, Upload } from 'lucide-vue-next'
 import { apiDelete, apiGet, apiPut, apiPutFile, apiUrl } from '../api'
 import { logout } from '../auth'
-import { appConfig, loadAppBranding } from '../appConfig'
+import { appConfig, applyStyle, loadAppBranding, restoreAppliedStyle, styleFromSettingsFields } from '../appConfig'
 import FloatingToast from '../components/FloatingToast.vue'
+import StyleSettingsPanel from '../components/StyleSettingsPanel.vue'
 import CookieView from './CookieView.vue'
 import UpdatePanel from '../components/UpdatePanel.vue'
 import { activeSettingsGroup, normalizeSettingsGroup, SETTINGS_GROUPS } from '../settingsGroups'
@@ -23,6 +24,11 @@ interface SettingField {
   maximum: number | null
   options: string[]
   help: string
+  control?: string
+  step?: number | null
+  unit?: string
+  max_length?: number | null
+  default?: unknown
 }
 
 interface SettingsPayload {
@@ -85,6 +91,8 @@ let logLoadGeneration = 0
 
 const activeFields = computed(() => payload.value?.fields.filter((field) => field.group === activeGroup.value) || [])
 const activeAssets = computed(() => payload.value?.assets.filter((asset) => asset.group === activeGroup.value) || [])
+const isStyleGroup = computed(() => activeGroup.value === 'style')
+const styleFields = computed(() => activeFields.value.filter((field) => field.key.startsWith('style.')))
 const activeNeedsVoiceRestart = computed(() => (
   activeFields.value.some((field) => field.restart === 'voice')
   || activeAssets.value.some((asset) => asset.restart === 'voice')
@@ -204,12 +212,18 @@ async function persistSettings(apply: boolean) {
   try {
     const result = await apiPut<SettingsPayload>('/admin/settings', { values: draft.value, apply })
     hydrate(result)
+    if (activeGroup.value === 'style') {
+      applyStyle(styleFromSettingsFields(result.fields))
+    }
     if (!apply) {
       showToast('配置已保存', 'success')
       return
     }
 
     await loadAppBranding()
+    if (activeGroup.value === 'style') {
+      applyStyle(styleFromSettingsFields(result.fields))
+    }
     if (result.voice_restart_requested && result.voice_config_revision) {
       showToast('正在等待 Voice 重启', 'info', 0)
       await waitForVoiceRevision(result.voice_config_revision)
@@ -299,6 +313,9 @@ watch(activeGroup, (group) => {
   if (group === 'logs') {
     void loadLogs()
   }
+  if (group !== 'style') {
+    restoreAppliedStyle()
+  }
 })
 
 async function signOut() {
@@ -310,6 +327,7 @@ onMounted(load)
 onBeforeUnmount(() => {
   waitGeneration += 1
   if (toastTimer) clearTimeout(toastTimer)
+  restoreAppliedStyle()
 })
 </script>
 
@@ -321,10 +339,20 @@ onBeforeUnmount(() => {
           <ServerCog :size="22" class="page-heading-icon" />
           系统配置
         </h1>
-        <p class="page-subtitle">运行配置与服务连接</p>
+        <p class="page-subtitle">{{ isStyleGroup ? '磨砂玻璃、动态背景与自定义 CSS' : '运行配置与服务连接' }}</p>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-        <template v-if="!['authorization', 'logs', 'updates'].includes(activeGroup)">
+        <template v-if="isStyleGroup">
+          <button class="btn-secondary btn-compact settings-header-action" type="button" :disabled="loading || saving || applying" @click="saveConfig">
+            <Save :size="16" />
+            {{ saving ? '正在保存' : '保存配置' }}
+          </button>
+          <button class="btn-primary btn-compact settings-header-action" type="button" :disabled="loading || saving || applying" @click="applyConfig">
+            <RefreshCw :size="16" :class="applying ? 'animate-spin' : ''" />
+            {{ applying ? '正在应用' : '应用配置' }}
+          </button>
+        </template>
+        <template v-else-if="!['authorization', 'logs', 'updates'].includes(activeGroup)">
           <button class="btn-secondary btn-compact settings-header-action" type="button" :disabled="loading || saving || applying" @click="saveConfig">
             <Save :size="16" />
             {{ saving ? '正在保存' : '保存配置' }}
@@ -422,6 +450,13 @@ onBeforeUnmount(() => {
             <CookieView v-if="activeGroup === 'authorization'" embedded />
             <UpdatePanel v-if="activeGroup === 'updates'" />
 
+            <StyleSettingsPanel
+              v-if="isStyleGroup && styleFields.length"
+              :fields="styleFields"
+              :model-value="draft"
+              @update:model-value="draft = $event"
+            />
+
             <section v-if="activeAssets.length" class="theme-settings-panel divide-y divide-gray-100 mb-6">
               <div v-for="asset in activeAssets" :key="asset.key" class="p-4 md:p-5 grid md:grid-cols-[240px_minmax(0,1fr)] gap-3 md:gap-6 items-center">
                 <div>
@@ -452,7 +487,7 @@ onBeforeUnmount(() => {
               </div>
             </section>
 
-            <section v-if="activeFields.length" class="theme-settings-panel divide-y divide-gray-100">
+            <section v-if="activeFields.length && !isStyleGroup" class="theme-settings-panel divide-y divide-gray-100">
               <div v-for="field in activeFields" :key="field.key" class="p-4 md:p-5 grid md:grid-cols-[240px_minmax(0,1fr)] gap-2 md:gap-6 items-center">
                 <div>
                   <label :for="field.key" class="text-sm font-semibold text-gray-800">{{ field.label }}</label>

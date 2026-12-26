@@ -20,31 +20,32 @@ onMounted(moveSelection)
 <template>
   <nav class="theme-settings-sidebar" aria-label="设置导航">
     <div class="flex-1 overflow-y-auto scrollbar-thin px-3 py-5">
-      <button type="button" class="sidebar-nav-link w-full" aria-label="返回" title="返回" @click="emit('back')">
-        <ArrowLeft :size="19" />
-      </button>
-      <div class="mt-7">
-        <div class="sidebar-section-label">系统配置</div>
-        <div ref="navigation" class="relative space-y-1">
-          <div
-            v-if="selection"
-            class="sidebar-nav-selection"
-            :style="{ transform: `translateY(${selection.top}px)`, height: `${selection.height}px` }"
-            aria-hidden="true"
-          ></div>
-          <button
-            v-for="group in SETTINGS_GROUPS"
-            :key="group.key"
-            type="button"
-            :data-settings-group="group.key"
-            :class="['sidebar-nav-link w-full', { 'sidebar-nav-link-selected': activeSettingsGroup === group.key }]"
-            @click="activeSettingsGroup = group.key"
-          >
-            <component :is="group.icon" :size="19" />
-            <span>{{ group.label }}</span>
-          </button>
-        </div>
+      <div class="sidebar-section-label">系统配置</div>
+      <div ref="navigation" class="relative space-y-1">
+        <div
+          v-if="selection"
+          class="sidebar-nav-selection"
+          :style="{ transform: `translateY(${selection.top}px)`, height: `${selection.height}px` }"
+          aria-hidden="true"
+        ></div>
+        <button
+          v-for="group in SETTINGS_GROUPS"
+          :key="group.key"
+          type="button"
+          :data-settings-group="group.key"
+          :class="['sidebar-nav-link w-full', { 'sidebar-nav-link-selected': activeSettingsGroup === group.key }]"
+          @click="activeSettingsGroup = group.key"
+        >
+          <component :is="group.icon" :size="19" />
+          <span>{{ group.label }}</span>
+        </button>
       </div>
+    </div>
+    <div class="theme-sidebar-footer settings-sidebar-footer">
+      <button type="button" class="nav-item w-full" title="返回音乐控制台" @click="emit('back')">
+        <ArrowLeft :size="18" />
+        <span>返回</span>
+      </button>
     </div>
   </nav>
 </template>

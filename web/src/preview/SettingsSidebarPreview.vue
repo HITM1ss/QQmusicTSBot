@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { LogOut, Settings } from 'lucide-vue-next'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import SidebarNavigation from '../components/SidebarNavigation.vue'
 import SettingsSidebar from '../components/SettingsSidebar.vue'
 import AppBackground from '../components/AppBackground.vue'
 import BrandMark from '../components/BrandMark.vue'
 import { activeSettingsGroup, SETTINGS_GROUPS } from '../settingsGroups'
+import { appConfig } from '../appConfig'
 import { applyTheme, getInitialTheme } from '../theme'
 
 const router = useRouter()
+const route = useRoute()
 const settingsOpen = ref(false)
 const autoPlay = ref(false)
 const theme = ref(getInitialTheme())
@@ -21,6 +22,11 @@ function setSettingsOpen(open: boolean) {
   settingsOpen.value = open
   void router.replace(open ? '/settings' : '/search')
 }
+
+// Real navigation to /settings (including the primary menu link) opens the settings layer.
+watch(() => route.path, path => {
+  if (path === '/settings' || path.startsWith('/settings/')) settingsOpen.value = true
+}, { immediate: true })
 
 function toggleAutoPlay() {
   autoPlay.value = !autoPlay.value
@@ -45,7 +51,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell app-shell--auth min-h-screen p-4 md:p-8">
-    <AppBackground />
+    <AppBackground :enabled="appConfig.style.backgroundEnabled" :speed="appConfig.style.backgroundSpeed" />
     <div class="relative z-0 mx-auto max-w-5xl space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
@@ -75,26 +81,14 @@ onUnmounted(() => {
                 :inert="settingsOpen"
                 :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': settingsOpen }]"
               >
-                <SidebarNavigation />
-                <div class="theme-sidebar-footer">
-                  <div class="account-block">
-                    <span class="account-avatar" aria-hidden="true">A</span>
-                    <div class="min-w-0">
-                      <p class="account-name">admin</p>
-                      <p class="account-role">管理员</p>
-                    </div>
-                  </div>
-                  <div class="space-y-1">
-                    <button type="button" class="nav-item w-full" :class="{ 'nav-item-active': settingsOpen }" @click="setSettingsOpen(true)">
-                      <Settings :size="18" />
-                      <span>设置</span>
-                    </button>
-                    <button type="button" class="nav-item w-full">
-                      <LogOut :size="18" />
-                      <span>退出登录</span>
-                    </button>
-                  </div>
-                </div>
+                <SidebarNavigation
+                  show-settings
+                  is-admin
+                  account-name="admin"
+                  account-initial="A"
+                  role-label="管理员"
+                  @sign-out="setSettingsOpen(false)"
+                />
               </div>
               <Transition name="settings-sidebar">
                 <SettingsSidebar v-if="settingsOpen" @back="setSettingsOpen(false)" />

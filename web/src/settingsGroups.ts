@@ -1,5 +1,5 @@
 import { ref, type Component } from 'vue'
-import { AudioLines, Bot, FileText, Globe, MessageSquare, Music2, Plug, RefreshCw, Terminal } from 'lucide-vue-next'
+import { AudioLines, Bot, FileText, Globe, MessageSquare, Music2, Palette, Plug, RefreshCw, Terminal } from 'lucide-vue-next'
 
 export interface SettingsGroupDefinition {
   key: string
@@ -9,6 +9,7 @@ export interface SettingsGroupDefinition {
 
 export const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
   { key: 'web', label: 'Web 配置', icon: Globe },
+  { key: 'style', label: '样式', icon: Palette },
   { key: 'backend', label: 'Voice 服务', icon: AudioLines },
   { key: 'authorization', label: '音乐会员登录', icon: Music2 },
   { key: 'teamspeak', label: 'MusicBot 设置', icon: Bot },

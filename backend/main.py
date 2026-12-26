@@ -52,6 +52,7 @@ from .runtime_config import (
     get_value,
     initialize_runtime_settings,
     settings_payload,
+    style_payload,
     update_settings,
     voice_config_revision,
     write_voice_config,
@@ -2671,12 +2672,13 @@ def _set_secret(session: Session, key: str, plaintext: str) -> None:
 
 
 @app.get("/config/public")
-def public_config() -> dict:
+def public_config(session: Session = Depends(get_session)) -> dict:
     icon = ASSET_BY_KEY["web-app-icon"]
     return {
         "app_name": settings.web_app_name,
         "app_icon": icon.public_path if asset_path(icon).is_file() else "",
         "log_level": settings.web_log_level,
+        "style": style_payload(session),
     }
 
 

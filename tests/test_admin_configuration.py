@@ -28,6 +28,7 @@ from backend.runtime_config import (
     get_value,
     initialize_runtime_settings,
     settings_payload,
+    style_payload,
     update_settings,
     write_voice_config,
 )
@@ -183,6 +184,38 @@ class RuntimeSettingsTests(unittest.TestCase):
         self.assertEqual("teamspeak", fields["voice.description_intro"]["group"])
         self.assertEqual("backend", fields["voice.log_level"]["group"])
         self.assertEqual("backend", fields["voice.state_file"]["group"])
+
+    def test_style_settings_are_public_and_custom_css_can_be_disabled(self) -> None:
+        style = style_payload(self.session)
+        self.assertEqual(24, style["glass_blur"])
+        self.assertEqual(160, style["glass_saturation"])
+        self.assertEqual(100, style["glass_opacity"])
+        self.assertTrue(style["background_enabled"])
+        self.assertEqual(100, style["background_speed"])
+        self.assertTrue(style["custom_css_enabled"])
+        self.assertEqual("", style["custom_css"])
+
+        css = ":root { --accent: #ff0088; }"
+        effects = update_settings(
+            self.session,
+            {"style.glass_blur": 12, "style.custom_css": css, "style.background_speed": 0},
+        )
+        self.assertNotIn("voice", effects)
+        self.assertNotIn("backend", effects)
+        style = style_payload(self.session)
+        self.assertEqual(12, style["glass_blur"])
+        self.assertEqual(css, style["custom_css"])
+        self.assertEqual(0, style["background_speed"])
+
+        update_settings(self.session, {"style.custom_css_enabled": False})
+        self.assertEqual("", style_payload(self.session)["custom_css"])
+
+        with self.assertRaises(HTTPException) as raised:
+            update_settings(self.session, {"style.glass_blur": 999})
+        self.assertEqual(422, raised.exception.status_code)
+        with self.assertRaises(HTTPException) as raised:
+            update_settings(self.session, {"style.custom_css": "x" * 20001})
+        self.assertEqual(422, raised.exception.status_code)
 
     def test_legacy_default_app_name_is_migrated(self) -> None:
         definition = DEFINITION_BY_KEY["web.app_name"]

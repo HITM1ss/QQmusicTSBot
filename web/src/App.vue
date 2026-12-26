@@ -10,12 +10,9 @@ import SidebarNavigation from './components/SidebarNavigation.vue'
 import { appConfig } from './appConfig'
 import { applyTheme, getInitialTheme } from './theme'
 import {
-  Settings,
   Github,
   Moon,
   Sun,
-  LogIn,
-  LogOut,
   UserRound,
   Menu,
   X,
@@ -92,7 +89,7 @@ function leaveSettings() {
 
 <template>
   <div :class="['app-shell', isLyricsRoute ? 'app-shell--lyrics' : isAuthRoute ? 'app-shell--auth' : 'app-shell--workspace']">
-    <AppBackground />
+    <AppBackground :enabled="appConfig.style.backgroundEnabled" :speed="appConfig.style.backgroundSpeed" />
 
     <RouterView v-if="isAuthRoute" />
 
@@ -142,37 +139,15 @@ function leaveSettings() {
               :inert="isSettingsRoute"
               :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': isSettingsRoute }]"
             >
-              <SidebarNavigation />
-
-              <div class="theme-sidebar-footer">
-                <div class="account-block">
-                  <span class="account-avatar" aria-hidden="true">{{ accountInitial }}</span>
-                  <div class="min-w-0">
-                    <p class="account-name truncate">{{ accountName }}</p>
-                    <p class="account-role">{{ isAdmin ? '管理员' : '访客点歌' }}</p>
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <RouterLink
-                    v-if="isAdmin"
-                    to="/settings"
-                    class="nav-item"
-                    active-class="nav-item-active"
-                  >
-                    <Settings :size="18" />
-                    <span>设置</span>
-                  </RouterLink>
-                  <RouterLink v-else to="/login" class="nav-item">
-                    <LogIn :size="18" />
-                    <span>管理员登录</span>
-                  </RouterLink>
-                  <button type="button" class="nav-item w-full" @click="signOut">
-                    <LogOut :size="18" />
-                    <span>{{ isAdmin ? '退出登录' : '退出访客' }}</span>
-                  </button>
-                </div>
-                <p v-if="sessionError" class="account-error" role="alert">{{ sessionError }}</p>
-              </div>
+              <SidebarNavigation
+                :show-settings="isAdmin"
+                :is-admin="isAdmin"
+                :account-name="accountName"
+                :account-initial="accountInitial"
+                :role-label="isAdmin ? '管理员' : '访客点歌'"
+                :error="sessionError"
+                @sign-out="signOut"
+              />
             </div>
             <Transition name="settings-sidebar">
               <SettingsSidebar v-if="isSettingsRoute" @back="leaveSettings" />
@@ -223,15 +198,6 @@ function leaveSettings() {
               <Moon v-if="!isDarkMode" :size="19" />
               <Sun v-else :size="19" />
             </button>
-            <RouterLink
-              v-if="isAdmin"
-              to="/settings"
-              class="theme-toolbar-btn"
-              title="设置"
-              aria-label="设置"
-            >
-              <Settings :size="19" />
-            </RouterLink>
           </div>
         </header>
 
