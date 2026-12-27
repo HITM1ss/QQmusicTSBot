@@ -58,7 +58,7 @@ const sessionError = ref('')
 const isLyricsRoute = computed(() => route.name === 'lyrics' || route.path.startsWith('/lyrics'))
 const isAuthRoute = computed(() => Boolean(route.meta.authPage))
 const isSettingsRoute = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
-const lastNonSettingsPath = ref('/search')
+const settingsMenuOpen = ref(false)
 
 const routeLabels: Record<string, string> = {
   '/search': '搜索音乐',
@@ -85,11 +85,13 @@ const accountInitial = computed(() => {
   return name ? name.slice(0, 1).toUpperCase() : 'A'
 })
 
-watch(() => route.fullPath, path => {
-  if (!path.startsWith('/settings')) lastNonSettingsPath.value = path
+watch(() => route.fullPath, () => {
   if (!isSettingsRoute.value) sidebarOpen.value = false
 }, { immediate: true })
-watch(isSettingsRoute, active => { sidebarOpen.value = active }, { immediate: true })
+watch(isSettingsRoute, active => {
+  settingsMenuOpen.value = active
+  sidebarOpen.value = active
+}, { immediate: true })
 
 async function signOut() {
   sessionError.value = ''
@@ -110,9 +112,12 @@ function toggleTheme() {
   applyTheme(themeMode.value)
 }
 
-function leaveSettings() {
-  sidebarOpen.value = false
-  void router.push(lastNonSettingsPath.value)
+function openSettingsMenu() {
+  if (isSettingsRoute.value) settingsMenuOpen.value = true
+}
+
+function closeSettingsMenu() {
+  settingsMenuOpen.value = false
 }
 </script>
 
@@ -165,8 +170,8 @@ function leaveSettings() {
 
           <div class="relative min-h-0 flex-1 overflow-hidden">
             <div
-              :inert="isSettingsRoute"
-              :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': isSettingsRoute }]"
+              :inert="settingsMenuOpen"
+              :class="['settings-primary-menu flex h-full flex-col', { 'settings-primary-menu-hidden': settingsMenuOpen }]"
             >
               <SidebarNavigation
                 :show-settings="isAdmin"
@@ -176,10 +181,11 @@ function leaveSettings() {
                 :role-label="isAdmin ? '管理员' : '访客点歌'"
                 :error="sessionError"
                 @sign-out="signOut"
+                @open-settings="openSettingsMenu"
               />
             </div>
             <Transition name="settings-sidebar">
-              <SettingsSidebar v-if="isSettingsRoute" @back="leaveSettings" />
+              <SettingsSidebar v-if="settingsMenuOpen" @back="closeSettingsMenu" />
             </Transition>
           </div>
         </div>

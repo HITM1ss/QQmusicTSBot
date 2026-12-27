@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
   error: '',
 })
 
-const emit = defineEmits<{ signOut: [] }>()
+const emit = defineEmits<{ signOut: []; openSettings: [] }>()
 
 const groups = computed(() => {
   const result = [
@@ -66,6 +66,7 @@ function moveSelection() {
 function selectItem(event: MouseEvent, path: string) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   selectedPath.value = path
+  if (path === '/settings') emit('openSettings')
 }
 
 watch(() => route.path, path => {

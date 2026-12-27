@@ -20,7 +20,15 @@ const activeLabel = computed(() => SETTINGS_GROUPS.find((group) => group.key ===
 
 function setSettingsOpen(open: boolean) {
   settingsOpen.value = open
-  void router.replace(open ? '/settings' : '/search')
+  if (open) void router.replace('/settings')
+}
+
+function openSettingsMenu() {
+  if (route.path === '/settings' || route.path.startsWith('/settings/')) settingsOpen.value = true
+}
+
+function closeSettingsMenu() {
+  settingsOpen.value = false
 }
 
 // Real navigation to /settings (including the primary menu link) opens the settings layer.
@@ -56,7 +64,7 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <h1 class="page-heading">设置侧栏切换预览</h1>
-          <p class="page-subtitle">纯前端演示，不连接后端。点击左侧“设置”查看一级菜单向左淡出、设置菜单从右侧滑入的切换动画。</p>
+          <p class="page-subtitle">纯前端演示，不连接后端。点击左侧“设置”查看一级菜单向左淡出、设置菜单从右侧滑入的切换动画；点击二级菜单底部的“返回”只切回一级菜单。</p>
         </div>
         <div class="flex gap-2">
           <button type="button" class="btn-secondary btn-compact" @click="toggleAutoPlay">{{ autoPlay ? '停止自动播放' : '自动播放' }}</button>
@@ -88,10 +96,11 @@ onUnmounted(() => {
                   account-initial="A"
                   role-label="管理员"
                   @sign-out="setSettingsOpen(false)"
+                  @open-settings="openSettingsMenu"
                 />
               </div>
               <Transition name="settings-sidebar">
-                <SettingsSidebar v-if="settingsOpen" @back="setSettingsOpen(false)" />
+                <SettingsSidebar v-if="settingsOpen" @back="closeSettingsMenu" />
               </Transition>
             </div>
           </div>
