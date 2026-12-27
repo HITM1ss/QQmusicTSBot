@@ -57,7 +57,7 @@ from .runtime_config import (
     voice_config_revision,
     write_voice_config,
 )
-from .managed_assets import ASSET_BY_KEY, asset_path, asset_payload, delete_asset, detect_image_type, save_asset, MAX_IMAGE_BYTES
+from .managed_assets import ASSET_BY_KEY, asset_path, asset_payload, asset_version, delete_asset, detect_image_type, resolved_asset_path, save_asset, MAX_IMAGE_BYTES
 from .qqmusic import QQMusicClient, QQMusicLoginError
 from .serverquery import ServerQueryConfig, ServerQueryError, query_server_logs
 from .voice_client import VoiceClient, VoiceStatus
@@ -2674,9 +2674,10 @@ def _set_secret(session: Session, key: str, plaintext: str) -> None:
 @app.get("/config/public")
 def public_config(session: Session = Depends(get_session)) -> dict:
     icon = ASSET_BY_KEY["web-app-icon"]
+    icon_version = asset_version(icon)
     return {
         "app_name": settings.web_app_name,
-        "app_icon": icon.public_path if asset_path(icon).is_file() else "",
+        "app_icon": f"{icon.public_path}?v={icon_version}" if icon_version else "",
         "log_level": settings.web_log_level,
         "style": style_payload(session),
     }
@@ -2744,8 +2745,8 @@ def managed_asset_file(asset_key: str) -> FileResponse:
     asset = ASSET_BY_KEY.get(asset_key)
     if asset is None or not asset.public_path:
         raise HTTPException(status_code=404, detail="未知图片资源")
-    path = asset_path(asset)
-    if not path.is_file():
+    path = resolved_asset_path(asset)
+    if path is None:
         raise HTTPException(status_code=404, detail="尚未上传图片")
     media_type = detect_image_type(path.read_bytes()) or "application/octet-stream"
     return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})

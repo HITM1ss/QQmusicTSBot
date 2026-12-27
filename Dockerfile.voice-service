@@ -20,6 +20,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
+COPY assets /app/assets
 COPY --from=builder /app/voice-service/target/release/voice-service /usr/local/bin/voice-service
 
 EXPOSE 50051

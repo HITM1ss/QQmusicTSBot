@@ -22,7 +22,17 @@ from backend.config import settings
 from backend.db import Base
 from backend.models import AdminCredential, AppSetting
 from backend import managed_assets
-from backend.managed_assets import ASSET_BY_KEY, asset_path, delete_asset, save_asset, validate_image
+from backend.managed_assets import (
+    ASSET_BY_KEY,
+    asset_path,
+    asset_version,
+    default_asset_path,
+    delete_asset,
+    detect_image_type,
+    resolved_asset_path,
+    save_asset,
+    validate_image,
+)
 from backend.runtime_config import (
     DEFINITION_BY_KEY,
     get_value,
@@ -326,6 +336,46 @@ class RuntimeSettingsTests(unittest.TestCase):
         self.assertEqual(str(asset_path(avatar)), first["TSBOT_TS3_AVATAR_FILE"])
         self.assertTrue(first["TSBOT_VOICE_CONFIG_REVISION"])
         self.assertNotEqual(first["TSBOT_VOICE_CONFIG_REVISION"], second["TSBOT_VOICE_CONFIG_REVISION"])
+
+    def test_default_icons_are_used_until_custom_images_are_uploaded(self) -> None:
+        icon = ASSET_BY_KEY["web-app-icon"]
+        avatar = ASSET_BY_KEY["teamspeak-avatar"]
+        icon_default = default_asset_path(icon)
+        avatar_default = default_asset_path(avatar)
+        assert icon_default is not None and avatar_default is not None
+        self.assertTrue(icon_default.is_file())
+        self.assertTrue(avatar_default.is_file())
+        self.assertEqual("image/png", detect_image_type(icon_default.read_bytes()))
+        self.assertEqual("image/png", detect_image_type(avatar_default.read_bytes()))
+        self.assertEqual(icon_default, resolved_asset_path(icon))
+        self.assertEqual(avatar_default, resolved_asset_path(avatar))
+
+        assets = {asset["key"]: asset for asset in settings_payload(self.session)["assets"]}
+        self.assertFalse(assets["web-app-icon"]["configured"])
+        self.assertEqual("", assets["web-app-icon"]["url"])
+        self.assertEqual("/assets/web-app-icon", assets["web-app-icon"]["default_url"])
+        self.assertEqual(asset_version(icon), assets["web-app-icon"]["version"])
+        self.assertEqual("/assets/teamspeak-avatar", assets["teamspeak-avatar"]["default_url"])
+
+        from backend.main import managed_asset_file, public_config
+
+        self.assertEqual(f"/assets/web-app-icon?v={asset_version(icon)}", public_config(self.session)["app_icon"])
+        self.assertEqual(str(icon_default), str(managed_asset_file("web-app-icon").path))
+        self.assertEqual(str(avatar_default), str(managed_asset_file("teamspeak-avatar").path))
+
+        write_voice_config(self.session, force_restart=True)
+        written = json.loads(self.voice_file.read_text(encoding="utf-8"))
+        self.assertEqual(str(avatar_default), written["TSBOT_TS3_AVATAR_FILE"])
+
+        save_asset(avatar, b"GIF89a" + b"avatar")
+        write_voice_config(self.session, force_restart=True)
+        written = json.loads(self.voice_file.read_text(encoding="utf-8"))
+        self.assertEqual(str(asset_path(avatar)), written["TSBOT_TS3_AVATAR_FILE"])
+
+        self.assertTrue(delete_asset(avatar))
+        write_voice_config(self.session, force_restart=True)
+        written = json.loads(self.voice_file.read_text(encoding="utf-8"))
+        self.assertEqual(str(avatar_default), written["TSBOT_TS3_AVATAR_FILE"])
 
 
 if __name__ == "__main__":

@@ -47,6 +47,7 @@ interface ManagedAsset {
   label: string
   configured: boolean
   url: string
+  default_url: string
   version: number
   restart: 'none' | 'voice'
   accept: string
@@ -251,8 +252,9 @@ async function applyConfig() {
 }
 
 function assetPreviewUrl(asset: ManagedAsset): string {
-  if (!asset.url) return ''
-  return `${apiUrl(asset.url)}?v=${asset.version}`
+  const url = asset.url || asset.default_url
+  if (!url) return ''
+  return `${apiUrl(url)}?v=${asset.version}`
 }
 
 async function uploadAsset(asset: ManagedAsset, event: Event) {
@@ -293,7 +295,7 @@ async function clearAsset(asset: ManagedAsset) {
       await waitForVoiceRevision(result.voice_config_revision)
       showToast('已重启成功', 'success')
     } else {
-      showToast('图片已清除', 'success')
+      showToast('图片已清除，已恢复默认图标', 'success')
     }
   } catch (e: any) {
     error.value = String(e?.message || e)
@@ -466,11 +468,11 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="flex flex-wrap items-center gap-3 min-w-0">
                   <div class="asset-preview">
-                    <img v-if="asset.configured" :src="assetPreviewUrl(asset)" :alt="asset.label" />
+                    <img v-if="assetPreviewUrl(asset)" :src="assetPreviewUrl(asset)" :alt="asset.label" />
                     <ImageIcon v-else :size="22" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <div class="text-sm text-gray-700">{{ asset.configured ? '已上传' : '尚未上传' }}</div>
+                    <div class="text-sm text-gray-700">{{ asset.configured ? '已上传' : (asset.default_url ? '使用默认图标' : '尚未上传') }}</div>
                     <div class="text-[13px] text-gray-500 mt-1">PNG、JPEG、WebP、GIF，最大 {{ asset.max_size_mb }} MiB</div>
                   </div>
                   <div class="flex items-center gap-1.5">
@@ -479,7 +481,7 @@ onBeforeUnmount(() => {
                       {{ asset.configured ? '更换' : '上传' }}
                       <input type="file" class="sr-only" :accept="asset.accept" :disabled="assetBusy[asset.key]" @change="uploadAsset(asset, $event)" />
                     </label>
-                    <button v-if="asset.configured" type="button" class="row-action-btn is-danger" :disabled="assetBusy[asset.key]" title="清除图片" aria-label="清除图片" @click="clearAsset(asset)">
+                    <button v-if="asset.configured" type="button" class="row-action-btn is-danger" :disabled="assetBusy[asset.key]" title="清除上传的图片，恢复默认图标" aria-label="恢复默认图标" @click="clearAsset(asset)">
                       <Trash2 :size="17" />
                     </button>
                   </div>

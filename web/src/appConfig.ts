@@ -107,7 +107,8 @@ function readString(name: string, fallback: string = ''): string {
 
 export const appConfig = reactive({
   name: readString('VITE_WEB_APP_NAME', 'QQ music TSBot'),
-  iconHref: readString('VITE_WEB_APP_ICON', ''),
+  // Built-in TeamSpeak-MusicBot tab icon; replaced by /config/public when an admin uploads one.
+  iconHref: readString('VITE_WEB_APP_ICON', '/favicon.png'),
   publicUrl: readString('VITE_WEB_PUBLIC_URL', ''),
   logLevel: readString('VITE_LOG_LEVEL', 'INFO'),
   style: { ...DEFAULT_STYLE_CONFIG } as StyleConfig,
@@ -382,7 +383,7 @@ export async function loadAppBranding(): Promise<void> {
     if (response.ok) {
       const config = await response.json()
       if (typeof config?.app_name === 'string' && config.app_name) appConfig.name = config.app_name
-      if (typeof config?.app_icon === 'string') {
+      if (typeof config?.app_icon === 'string' && config.app_icon) {
         appConfig.iconHref = config.app_icon.startsWith('/assets/')
           ? `${base}${config.app_icon}`
           : config.app_icon

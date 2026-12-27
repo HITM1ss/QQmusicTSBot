@@ -15,7 +15,7 @@ from .config import settings
 from .crypto import decrypt_text, encrypt_text
 from .models import AppSetting
 from .logger import reconfigure_logger
-from .managed_assets import asset_path, assets_payload, ASSET_BY_KEY, voice_avatar_config_path
+from .managed_assets import assets_payload, voice_avatar_config_path
 from .message_templates import MESSAGE_TEMPLATES
 
 
@@ -498,8 +498,7 @@ def _voice_env(session: Session) -> dict[str, str]:
             result[definition.env] = str(value or "")
     # The voice logger historically reads TSBOT_LOG_LEVEL.
     result["TSBOT_LOG_LEVEL"] = result.pop("TSBOT_VOICE_LOG_LEVEL", "INFO")
-    avatar = ASSET_BY_KEY["teamspeak-avatar"]
-    result["TSBOT_TS3_AVATAR_FILE"] = voice_avatar_config_path() if asset_path(avatar).is_file() else ""
+    result["TSBOT_TS3_AVATAR_FILE"] = voice_avatar_config_path()
     result["TSBOT_TS3_AVATAR_DIR"] = ""
     return result
 

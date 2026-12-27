@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend /app/backend
 COPY proto /app/proto
+COPY assets /app/assets
 
 
 EXPOSE 8009

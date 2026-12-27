@@ -7,6 +7,9 @@ import uuid
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# Built-in default images (TeamSpeak-MusicBot tab icon, TeamSpeak-Rhythm bot avatar)
+# shipped with the repository; they are used until an administrator uploads a custom one.
+DEFAULT_ASSET_DIR = REPO_ROOT / "assets"
 
 
 def _default_asset_dir() -> Path:
@@ -37,6 +40,7 @@ class ManagedAsset:
     restart: str = "none"
     allow_ico: bool = False
     help: str = ""
+    default_filename: str = ""
 
 
 ASSETS: tuple[ManagedAsset, ...] = (
@@ -47,7 +51,8 @@ ASSETS: tuple[ManagedAsset, ...] = (
         filename="web-app-icon",
         public_path="/assets/web-app-icon",
         allow_ico=True,
-        help="用于浏览器标签页图标，固定保存到 data/uploads/web-app-icon。",
+        help="用于浏览器标签页图标，未上传时使用默认图标 TeamSpeak-MusicBot；上传后固定保存到 data/uploads/web-app-icon。",
+        default_filename="web-app-icon.png",
     ),
     ManagedAsset(
         key="teamspeak-avatar",
@@ -56,7 +61,8 @@ ASSETS: tuple[ManagedAsset, ...] = (
         filename="teamspeak-avatar",
         public_path="/assets/teamspeak-avatar",
         restart="voice",
-        help="用于 TeamSpeak 客户端头像，固定保存到 data/uploads/teamspeak-avatar。",
+        help="用于 TeamSpeak 客户端头像，未上传时使用默认图标 TeamSpeak-Rhythm；上传后固定保存到 data/uploads/teamspeak-avatar。",
+        default_filename="teamspeak-avatar.png",
     ),
 )
 
@@ -64,11 +70,35 @@ ASSET_BY_KEY = {asset.key: asset for asset in ASSETS}
 
 
 def asset_path(asset: ManagedAsset) -> Path:
+    """Location of an administrator-uploaded image."""
     return ASSET_DIR / asset.filename
 
 
+def default_asset_path(asset: ManagedAsset) -> Path | None:
+    if not asset.default_filename:
+        return None
+    return DEFAULT_ASSET_DIR / asset.default_filename
+
+
+def resolved_asset_path(asset: ManagedAsset) -> Path | None:
+    """Uploaded image first, then the bundled default; None when neither exists."""
+    uploaded = asset_path(asset)
+    if uploaded.is_file():
+        return uploaded
+    default = default_asset_path(asset)
+    if default is not None and default.is_file():
+        return default
+    return None
+
+
+def asset_version(asset: ManagedAsset) -> int:
+    path = resolved_asset_path(asset)
+    return path.stat().st_mtime_ns if path is not None else 0
+
+
 def voice_avatar_config_path() -> str:
-    return str(asset_path(ASSET_BY_KEY["teamspeak-avatar"]))
+    path = resolved_asset_path(ASSET_BY_KEY["teamspeak-avatar"])
+    return str(path) if path is not None else ""
 
 
 def detect_image_type(data: bytes) -> str | None:
@@ -122,7 +152,8 @@ def delete_asset(asset: ManagedAsset) -> bool:
 def asset_payload(asset: ManagedAsset) -> dict[str, object]:
     path = asset_path(asset)
     configured = path.is_file()
-    version = path.stat().st_mtime_ns if configured else 0
+    default = default_asset_path(asset)
+    has_default = default is not None and default.is_file()
     try:
         storage_path = str(path.relative_to(REPO_ROOT))
     except ValueError:
@@ -133,7 +164,8 @@ def asset_payload(asset: ManagedAsset) -> dict[str, object]:
         "label": asset.label,
         "configured": configured,
         "url": asset.public_path if configured else "",
-        "version": version,
+        "default_url": asset.public_path if has_default else "",
+        "version": asset_version(asset),
         "restart": asset.restart,
         "accept": "image/png,image/jpeg,image/webp,image/gif" + (",image/x-icon,.ico" if asset.allow_ico else ""),
         "max_size_mb": MAX_IMAGE_BYTES // (1024 * 1024),
