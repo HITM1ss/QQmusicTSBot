@@ -52,12 +52,15 @@ const route = useRoute()
 const navigation = ref<HTMLElement>()
 const selection = ref<{ top: number; height: number }>()
 const musicPath = (path: string) => path.startsWith('/playlist/') ? '/playlists' : path
-const selectedPath = ref(musicPath(route.path))
-const hasSelection = computed(() => groups.value.some(group => group.items.some(item => item.path === selectedPath.value)))
+const isSettingsPath = (path: string) => path === '/settings' || path.startsWith('/settings/')
+// 设置 opens the secondary settings menu rather than a primary page: keep the
+// capsule on the last music page so 设置 is not left highlighted after returning.
+const selectedPath = ref<string | null>(isSettingsPath(route.path) ? null : musicPath(route.path))
+const hasSelection = computed(() => Boolean(selectedPath.value) && groups.value.some(group => group.items.some(item => item.path === selectedPath.value)))
 const logoutLabel = computed(() => props.isAdmin ? '退出登录' : '退出访客')
 
 function moveSelection() {
-  if (!hasSelection.value) return
+  if (!hasSelection.value || !selectedPath.value) return
   const item = navigation.value?.querySelector<HTMLAnchorElement>(`[data-nav-path="${selectedPath.value}"]`)
   if (!item) return
   selection.value = { top: item.offsetTop, height: item.offsetHeight }
@@ -65,11 +68,15 @@ function moveSelection() {
 
 function selectItem(event: MouseEvent, path: string) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (isSettingsPath(path)) {
+    emit('openSettings')
+    return
+  }
   selectedPath.value = path
-  if (path === '/settings') emit('openSettings')
 }
 
 watch(() => route.path, path => {
+  if (isSettingsPath(path)) return
   selectedPath.value = musicPath(path)
 })
 watch([selectedPath, groups], moveSelection, { flush: 'post' })

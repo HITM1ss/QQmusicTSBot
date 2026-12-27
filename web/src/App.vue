@@ -118,6 +118,8 @@ function openSettingsMenu() {
 
 function closeSettingsMenu() {
   settingsMenuOpen.value = false
+  // 返回一级菜单后直接进入一级菜单的第一个选项（搜索）。
+  void router.replace('/search')
 }
 </script>
 

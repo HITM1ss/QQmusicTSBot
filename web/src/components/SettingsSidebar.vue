@@ -44,13 +44,12 @@ onMounted(moveSelection)
       </div>
     </nav>
 
-    <button type="button" class="sidebar-account settings-sidebar-back" title="返回一级菜单" @click="emit('back')">
+    <button type="button" class="sidebar-account settings-sidebar-back" title="返回" @click="emit('back')">
       <span class="account-avatar" aria-hidden="true">
         <ArrowLeft :size="17" />
       </span>
       <span class="account-meta">
         <span class="account-name">返回</span>
-        <span class="account-role">一级菜单</span>
       </span>
     </button>
   </div>

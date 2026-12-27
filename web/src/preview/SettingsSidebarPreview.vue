@@ -29,6 +29,7 @@ function openSettingsMenu() {
 
 function closeSettingsMenu() {
   settingsOpen.value = false
+  if (route.path !== '/search') void router.replace('/search')
 }
 
 // Real navigation to /settings (including the primary menu link) opens the settings layer.
@@ -64,7 +65,7 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <h1 class="page-heading">设置侧栏切换预览</h1>
-          <p class="page-subtitle">纯前端演示，不连接后端。点击左侧“设置”查看一级菜单向左淡出、设置菜单从右侧滑入的切换动画；点击二级菜单底部的“返回”只切回一级菜单。</p>
+          <p class="page-subtitle">纯前端演示，不连接后端。点击左侧“设置”查看一级菜单向左淡出、设置菜单从右侧滑入的切换动画；点击二级菜单底部的“返回”会切回一级菜单并进入第一个选项“搜索”，“设置”不会保持高亮。</p>
         </div>
         <div class="flex gap-2">
           <button type="button" class="btn-secondary btn-compact" @click="toggleAutoPlay">{{ autoPlay ? '停止自动播放' : '自动播放' }}</button>
