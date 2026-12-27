@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, computed } from 'vue'
+import { onMounted, onUnmounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiGet, apiPost } from '../api'
 import { isAdmin } from '../auth'
 import LyricsDisplay from '../components/LyricsDisplay.vue'
-import { isFavoriteSong, toggleFavoriteSong } from '../utils/favorites'
+import { isFavoriteSong } from '../utils/favorites'
+import { isLyricsTransitionActive, runLyricsTransition } from '../utils/lyricsTransition'
+import {
+  mergeQueueTrack,
+  playback,
+  refreshPlaybackLike,
+  togglePlaybackLike,
+  type PlayerTrack,
+  type QueueTrack,
+  type RepeatMode,
+} from '../playerStore'
 import {
   ArrowLeft,
   Play,
@@ -19,48 +29,76 @@ import {
 
 const router = useRouter()
 
-const trackId = ref<number>(0)
-const currentTime = ref<number>(0)
-const duration = ref<number>(0)
-const artwork = ref<string>('')
-const title = ref<string>('')
-const artist = ref<string>('')
-const album = ref<string>('')
-const isPlaying = ref<boolean>(false)
-const isLiked = ref<boolean>(false)
-const currentQueueTrack = ref<any>(null)
-const isShuffled = ref<boolean>(false)
-const repeatMode = ref<'none' | 'one' | 'all'>('none')
+// Render straight from the shared playback snapshot the dock writes to, so the
+// first frame of the lyrics page already matches the dock that expanded into it.
+const track = computed<PlayerTrack | null>(() => playback.track)
+const trackId = computed<number>(() => track.value?.id ?? 0)
+const currentTime = computed<number>(() => playback.currentTime)
+const duration = computed<number>(() => playback.duration)
+const artwork = computed<string>(() => track.value?.artwork ?? '')
+const title = computed<string>(() => track.value?.title ?? '')
+const artist = computed<string>(() => track.value?.artist ?? '')
+const album = computed<string>(() => track.value?.album ?? '')
+const isPlaying = computed<boolean>(() => playback.isPlaying)
+const isLiked = computed<boolean>(() => playback.isLiked)
+const isShuffled = computed<boolean>(() => playback.isShuffled)
+const repeatMode = computed<RepeatMode>(() => playback.repeatMode)
 
 let timer: number | null = null
 
 async function loadCurrentQueueTrack(queueItemId: number) {
-  if (!queueItemId) {
-    currentQueueTrack.value = null
-    return
+  try {
+    const queue = await apiGet<QueueTrack[]>('/queue')
+    const matched = queue.find((item) => Number(item?.id) === queueItemId) || null
+    if (playback.track?.id !== queueItemId) return
+    playback.queueTrack = matched
+    if (matched) {
+      playback.track = mergeQueueTrack(playback.track, matched)
+    }
+    refreshPlaybackLike()
+  } catch {
+    // ignore queue lookup errors
   }
-  const queue = await apiGet<any[]>('/queue')
-  currentQueueTrack.value = queue.find((item) => Number(item?.id) === queueItemId) || null
 }
 
 async function loadState() {
   try {
     const st = await apiGet<any>('/voice/status')
     const nextTrackId = Number(st?.track_id ?? 0)
-    if (nextTrackId !== trackId.value) {
-      trackId.value = nextTrackId
-      await loadCurrentQueueTrack(nextTrackId)
+    const nextTitle = String(st?.now_playing_title || '')
+    const previousTrack = playback.track
+    const sameTrack = previousTrack?.id === nextTrackId
+
+    if (nextTitle) {
+      const previous = sameTrack ? previousTrack : null
+      const queued = playback.queueTrack?.id === nextTrackId ? playback.queueTrack : null
+      if (!queued) playback.queueTrack = null
+      playback.track = mergeQueueTrack({
+        id: nextTrackId,
+        track_id: previous?.track_id,
+        source: previous?.source,
+        song_mid: previous?.song_mid,
+        title: nextTitle,
+        artist: String(st?.now_playing_artist || ''),
+        album: String(st?.now_playing_album || ''),
+        artwork: String(st?.artwork_url || ''),
+      }, queued)
+      if (!sameTrack || !queued) {
+        await loadCurrentQueueTrack(nextTrackId)
+      } else {
+        refreshPlaybackLike()
+      }
+    } else {
+      playback.track = null
+      playback.queueTrack = null
+      playback.isLiked = false
     }
-    currentTime.value = Number(st?.current_time ?? 0)
-    duration.value = Number(st?.duration ?? 0)
-    artwork.value = String(st?.artwork_url || '')
-    title.value = String(st?.now_playing_title || '')
-    artist.value = String(st?.now_playing_artist || '')
-    album.value = String(st?.now_playing_album || '')
-    isPlaying.value = st?.state === 'playing'
-    isShuffled.value = Boolean(st?.is_shuffled ?? false)
-    repeatMode.value = st?.repeat_mode ?? 'none'
-    isLiked.value = currentQueueTrack.value ? isFavoriteSong(currentQueueTrack.value) : false
+
+    playback.currentTime = Number(st?.current_time ?? 0)
+    playback.duration = Number(st?.duration ?? 0)
+    playback.isPlaying = st?.state === 'playing'
+    playback.isShuffled = Boolean(st?.is_shuffled ?? false)
+    playback.repeatMode = (st?.repeat_mode ?? 'none') as RepeatMode
   } catch {
     // ignore
   }
@@ -90,7 +128,9 @@ function formatTime(seconds: number): string {
 }
 
 function goBack() {
-  router.back()
+  if (isLyricsTransitionActive()) return
+  const hasBackEntry = Boolean(window.history.state?.back)
+  void runLyricsTransition('leave', () => (hasBackEntry ? router.back() : router.push('/search')))
 }
 
 async function togglePlayPause() {
@@ -131,31 +171,21 @@ async function seekTo(event: MouseEvent) {
     const percent = ((event.clientX - rect.left) / rect.width)
     const seekTime = percent * duration.value
     await apiPost('/voice/seek', { time: seekTime })
-    currentTime.value = seekTime
+    playback.currentTime = seekTime
   } catch (e) {
     console.error('Failed to seek:', e)
   }
 }
 
-async function toggleLike() {
-  if (!trackId.value || !currentQueueTrack.value) return
-  const liked = toggleFavoriteSong({
-    source: currentQueueTrack.value.source,
-    track_id: currentQueueTrack.value.track_id,
-    song_mid: currentQueueTrack.value.song_mid,
-    name: title.value,
-    artist: artist.value,
-    album: album.value,
-    artwork_url: artwork.value,
-    duration_ms: duration.value * 1000,
-  })
-  isLiked.value = liked
+function toggleLike() {
+  if (!trackId.value) return
+  togglePlaybackLike()
 }
 
 async function toggleShuffle() {
   try {
-    isShuffled.value = !isShuffled.value
-    await apiPost('/voice/shuffle', { enabled: isShuffled.value })
+    playback.isShuffled = !playback.isShuffled
+    await apiPost('/voice/shuffle', { enabled: playback.isShuffled })
     await loadState()
   } catch (e) {
     console.error('Failed to toggle shuffle:', e)
@@ -164,10 +194,10 @@ async function toggleShuffle() {
 
 async function toggleRepeat() {
   try {
-    const modes: ('none' | 'one' | 'all')[] = ['none', 'all', 'one']
-    const currentIndex = modes.indexOf(repeatMode.value)
-    repeatMode.value = modes[(currentIndex + 1) % modes.length]
-    await apiPost('/voice/repeat', { mode: repeatMode.value })
+    const modes: RepeatMode[] = ['none', 'all', 'one']
+    const currentIndex = modes.indexOf(playback.repeatMode)
+    playback.repeatMode = modes[(currentIndex + 1) % modes.length]
+    await apiPost('/voice/repeat', { mode: playback.repeatMode })
     await loadState()
   } catch (e) {
     console.error('Failed to toggle repeat:', e)
@@ -291,6 +321,7 @@ onUnmounted(() => {
                   type="button"
                   @click="skipBackward"
                   class="lyrics-skip-btn"
+                  data-lyrics-prev
                   title="上一首"
                   aria-label="上一首"
                 >
@@ -314,6 +345,7 @@ onUnmounted(() => {
                   type="button"
                   @click="skipForward"
                   class="lyrics-skip-btn"
+                  data-lyrics-next
                   title="下一首"
                   aria-label="下一首"
                 >
@@ -404,6 +436,7 @@ onUnmounted(() => {
                 type="button"
                 @click="skipBackward"
                 class="lyrics-skip-btn"
+                data-lyrics-prev
                 title="上一首"
                 aria-label="上一首"
               >
@@ -427,6 +460,7 @@ onUnmounted(() => {
                 type="button"
                 @click="skipForward"
                 class="lyrics-skip-btn"
+                data-lyrics-next
                 title="下一首"
                 aria-label="下一首"
               >

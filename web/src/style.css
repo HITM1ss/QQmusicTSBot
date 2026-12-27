@@ -731,8 +731,29 @@ html.theme-dark .account-avatar {
   border-color: var(--danger-border);
 }
 
-.settings-sidebar-footer {
-  margin-top: 0;
+/* Settings secondary menu: shares the primary sidebar layout (glass backdrop of
+   .theme-sidebar-panel, .sidebar-nav spacing, .sidebar-nav-link rows and the
+   account-style footer row). Only the sliding overlay positioning lives here. */
+.settings-sidebar-back {
+  width: auto;
+  text-align: start;
+  cursor: pointer;
+  appearance: none;
+}
+
+.settings-sidebar-back .account-name,
+.settings-sidebar-back .account-role {
+  display: block;
+}
+
+.settings-sidebar-back .account-avatar svg {
+  display: block;
+}
+
+.settings-sidebar-back:hover .account-meta,
+.settings-sidebar-back:focus-within .account-meta {
+  opacity: 1;
+  transform: none;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -808,6 +829,7 @@ html.theme-dark .account-avatar {
   font-weight: 550;
   line-height: 1.25;
   letter-spacing: -0.005em;
+  text-align: left;
   text-decoration: none;
   user-select: none;
   transition: color 180ms ease;
@@ -849,24 +871,6 @@ html.theme-light .sidebar-nav-link-selected svg {
   filter: none;
 }
 
-.theme-sidebar-footer {
-  margin: 0 0.75rem 0.75rem;
-  padding: 0.8rem;
-  border-radius: 18px;
-  border: 1px solid var(--line);
-  background: var(--surface-inset);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.account-block {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.15rem 0.35rem 0.7rem;
-  margin-bottom: 0.55rem;
-  border-bottom: 1px solid var(--divider);
-}
-
 .account-error {
   margin: -0.35rem 1.05rem 0.75rem;
   font-size: 0.8125rem;
@@ -874,63 +878,19 @@ html.theme-light .sidebar-nav-link-selected svg {
   color: var(--danger);
 }
 
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  width: 100%;
-  padding: 0.58rem 0.7rem;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  font-weight: 550;
-  line-height: 1.25;
-  text-align: left;
-  text-decoration: none;
-  user-select: none;
-  transition:
-    background-color 180ms ease,
-    color 180ms ease,
-    border-color 180ms ease;
-}
-
-.nav-item svg {
-  flex-shrink: 0;
-  opacity: 0.78;
-}
-
-.nav-item:hover {
-  color: var(--text-main);
-  background: var(--nav-hover);
-}
-
-.nav-item:hover svg {
-  opacity: 1;
-}
-
-.nav-item-active {
-  color: var(--text-main);
-  background: linear-gradient(135deg, var(--nav-active-from), var(--nav-active-to));
-  border-color: var(--nav-active-border);
-}
-
-.nav-item-active svg {
-  color: var(--accent);
-  opacity: 1;
-}
-
+/* Secondary settings menu: transparent overlay so the same .glass-panel
+   backdrop of the sidebar panel shows behind both menus. */
 .theme-settings-sidebar {
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(120% 80% at 8% 0%, var(--glass-sheen), transparent 46%),
-    linear-gradient(160deg, var(--glass-fill-strong), var(--glass-fill));
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* The rows are <button>s here: match the block-level footprint and reset
+   native button chrome so they line up exactly with the primary menu links. */
+.theme-settings-sidebar .sidebar-nav-link {
+  width: 100%;
+  appearance: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -3214,6 +3174,7 @@ html.theme-light .lyrics-veil {
   max-width: 100rem;
   border-radius: 24px;
   overflow: visible;
+  cursor: pointer;
   background:
     radial-gradient(110% 120% at 12% -30%, var(--glass-sheen) 0%, transparent 48%),
     linear-gradient(150deg, var(--glass-fill-strong), var(--glass-fill));
@@ -4318,6 +4279,314 @@ html.theme-light .log-console {
 }
 
 /* --------------------------------------------------------------------------
+   Player dock <-> lyrics stage view transition
+   html.vt-lyrics-enter / html.vt-lyrics-leave are toggled by
+   utils/lyricsTransition.ts around the navigation. The dock group grows from
+   its measured box to the full stage (and shrinks back on the way out), while
+   the artwork, titles, transport and progress morph between shared names.
+   -------------------------------------------------------------------------- */
+
+html.vt-lyrics .theme-player-dock,
+html.vt-lyrics .lyrics-stage {
+  view-transition-name: lyrics-stage;
+}
+
+html.vt-lyrics .player-artwork,
+html.vt-lyrics .lyrics-artwork-frame {
+  view-transition-name: lyrics-artwork;
+}
+
+html.vt-lyrics .player-title,
+html.vt-lyrics .lyrics-title,
+html.vt-lyrics .lyrics-mobile-title {
+  view-transition-name: lyrics-title;
+}
+
+html.vt-lyrics .player-artist,
+html.vt-lyrics .lyrics-artist,
+html.vt-lyrics .lyrics-mobile-artist {
+  view-transition-name: lyrics-artist;
+}
+
+html.vt-lyrics .player-play-btn,
+html.vt-lyrics .lyrics-play-btn {
+  view-transition-name: lyrics-play;
+}
+
+html.vt-lyrics .player-like-btn,
+html.vt-lyrics .lyrics-like-btn {
+  view-transition-name: lyrics-like;
+}
+
+html.vt-lyrics [data-player-prev],
+html.vt-lyrics [data-lyrics-prev] {
+  view-transition-name: lyrics-prev;
+}
+
+html.vt-lyrics [data-player-next],
+html.vt-lyrics [data-lyrics-next] {
+  view-transition-name: lyrics-next;
+}
+
+html.vt-lyrics .player-progress,
+html.vt-lyrics .lyrics-progress-row,
+html.vt-lyrics .lyrics-mobile-progress {
+  view-transition-name: lyrics-progress;
+}
+
+/* Keep hover chrome (the artwork maximize veil) out of the captured snapshot. */
+html.vt-lyrics .player-artwork-overlay {
+  opacity: 0 !important;
+}
+
+html.vt-lyrics {
+  --vt-lyrics-duration: 640ms;
+  --vt-lyrics-morph: 560ms;
+  --vt-lyrics-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Shared elements: the browser interpolates each group from its dock box to
+   its lyrics box; snapshots cross-fade on the same ease as the stage. */
+html.vt-lyrics::view-transition-group(*) {
+  animation-duration: var(--vt-lyrics-morph);
+  animation-timing-function: var(--vt-lyrics-ease);
+  animation-fill-mode: both;
+}
+
+/* Explicit stacking: root backdrop < expanding stage < shared elements. */
+html.vt-lyrics::view-transition-group(root) {
+  z-index: 0;
+}
+
+html.vt-lyrics::view-transition-group(lyrics-stage) {
+  z-index: 1;
+}
+
+html.vt-lyrics::view-transition-group(lyrics-artwork),
+html.vt-lyrics::view-transition-group(lyrics-title),
+html.vt-lyrics::view-transition-group(lyrics-artist),
+html.vt-lyrics::view-transition-group(lyrics-play),
+html.vt-lyrics::view-transition-group(lyrics-prev),
+html.vt-lyrics::view-transition-group(lyrics-next),
+html.vt-lyrics::view-transition-group(lyrics-like),
+html.vt-lyrics::view-transition-group(lyrics-progress) {
+  z-index: 2;
+}
+
+html.vt-lyrics::view-transition-old(*),
+html.vt-lyrics::view-transition-new(*) {
+  animation-duration: var(--vt-lyrics-morph);
+  animation-timing-function: var(--vt-lyrics-ease);
+  animation-fill-mode: both;
+}
+
+@keyframes vt-lyrics-artwork-old {
+  from {
+    opacity: 1;
+    border-radius: var(--vt-artwork-from-radius, 15px);
+  }
+  to {
+    opacity: 0;
+    border-radius: var(--vt-artwork-to-radius, 30px);
+  }
+}
+
+@keyframes vt-lyrics-artwork-new {
+  from {
+    opacity: 0;
+    border-radius: var(--vt-artwork-from-radius, 15px);
+  }
+  to {
+    opacity: 1;
+    border-radius: var(--vt-artwork-to-radius, 30px);
+  }
+}
+
+html.vt-lyrics::view-transition-old(lyrics-artwork) {
+  animation-name: vt-lyrics-artwork-old;
+}
+
+html.vt-lyrics::view-transition-new(lyrics-artwork) {
+  animation-name: vt-lyrics-artwork-new;
+}
+
+@keyframes vt-lyrics-hold {
+  from { opacity: 1; }
+  to { opacity: 1; }
+}
+
+/* The new root snapshot paints above the old one, so hold the workspace page
+   on top and dissolve it into the lyrics backdrop once the dock covers it. */
+@keyframes vt-lyrics-backdrop-in {
+  0% { opacity: 0; }
+  38% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Leaving: first keep the old app backdrop behind the (translucent) stage
+   snapshot, then bring the workspace page in while the stage collapses. */
+@keyframes vt-lyrics-workspace-in {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+@keyframes vt-lyrics-dock-out {
+  0% { opacity: 1; }
+  32% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes vt-lyrics-page-in {
+  0% { opacity: 0; }
+  26% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+@keyframes vt-lyrics-page-out {
+  0%, 38% { opacity: 1; }
+  82% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes vt-lyrics-dock-in {
+  0%, 38% { opacity: 0; }
+  88% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+/* Enter: dock -> full-screen lyrics stage. */
+@keyframes vt-lyrics-stage-open {
+  from {
+    transform: none;
+    top: var(--vt-dock-top, 100vh);
+    left: var(--vt-dock-left, 0px);
+    width: var(--vt-dock-width, 100vw);
+    height: var(--vt-dock-height, 5rem);
+    border-radius: var(--vt-dock-radius, 24px);
+  }
+  to {
+    transform: none;
+    top: 0;
+    left: 0;
+    width: var(--vt-stage-width, 100vw);
+    height: var(--vt-stage-height, 100vh);
+    border-radius: 0;
+  }
+}
+
+html.vt-lyrics-enter::view-transition-group(lyrics-stage) {
+  animation: vt-lyrics-stage-open var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  overflow: hidden;
+  overflow: clip;
+  z-index: 1;
+}
+
+html.vt-lyrics-enter::view-transition-old(root) {
+  animation: vt-lyrics-hold var(--vt-lyrics-duration) linear both;
+  mix-blend-mode: normal;
+}
+
+html.vt-lyrics-enter::view-transition-new(root) {
+  animation: vt-lyrics-backdrop-in var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  mix-blend-mode: normal;
+}
+
+/* Old dock snapshot: fills the growing box while it fades into the page. */
+html.vt-lyrics-enter::view-transition-old(lyrics-stage) {
+  animation: vt-lyrics-dock-out var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  mix-blend-mode: normal;
+}
+
+/* New lyrics snapshot: pinned to the bottom-right at its final scale so the
+   expanding box acts as a window that reveals the page without stretching it. */
+html.vt-lyrics-enter::view-transition-new(lyrics-stage) {
+  animation: vt-lyrics-page-in var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  position: absolute;
+  top: auto;
+  left: auto;
+  right: 0;
+  bottom: 0;
+  width: var(--vt-stage-width, 100vw);
+  height: var(--vt-stage-height, 100vh);
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  mix-blend-mode: normal;
+}
+
+/* Leave: full-screen lyrics stage -> dock. */
+@keyframes vt-lyrics-stage-close {
+  from {
+    transform: none;
+    top: 0;
+    left: 0;
+    width: var(--vt-stage-width, 100vw);
+    height: var(--vt-stage-height, 100vh);
+    border-radius: 0;
+  }
+  to {
+    transform: none;
+    top: var(--vt-dock-top, 100vh);
+    left: var(--vt-dock-left, 0px);
+    width: var(--vt-dock-width, 100vw);
+    height: var(--vt-dock-height, 5rem);
+    border-radius: var(--vt-dock-radius, 24px);
+  }
+}
+
+html.vt-lyrics-leave::view-transition-group(lyrics-stage) {
+  animation: vt-lyrics-stage-close var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  overflow: hidden;
+  overflow: clip;
+  z-index: 1;
+}
+
+html.vt-lyrics-leave::view-transition-old(root) {
+  animation: vt-lyrics-hold var(--vt-lyrics-duration) linear both;
+  mix-blend-mode: normal;
+}
+
+html.vt-lyrics-leave::view-transition-new(root) {
+  animation: vt-lyrics-workspace-in var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  mix-blend-mode: normal;
+}
+
+html.vt-lyrics-leave::view-transition-old(lyrics-stage) {
+  animation: vt-lyrics-page-out var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  position: absolute;
+  top: auto;
+  left: auto;
+  right: 0;
+  bottom: 0;
+  width: var(--vt-stage-width, 100vw);
+  height: var(--vt-stage-height, 100vh);
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  mix-blend-mode: normal;
+}
+
+html.vt-lyrics-leave::view-transition-new(lyrics-stage) {
+  animation: vt-lyrics-dock-in var(--vt-lyrics-duration) var(--vt-lyrics-ease) both;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  mix-blend-mode: normal;
+}
+
+/* --------------------------------------------------------------------------
    Legacy class bridge (residual utility classes from older markup)
    -------------------------------------------------------------------------- */
 
@@ -5243,7 +5512,6 @@ html.theme-dark .style-switch {
   .theme-floating-panel,
   .modal-panel,
   .theme-settings-panel,
-  .theme-settings-sidebar,
   .playlist-card,
   .search-suggestions {
     background-color: var(--glass-fill-strong);
@@ -5303,7 +5571,6 @@ html.theme-dark .style-switch {
   .btn-secondary,
   .btn-ghost,
   .btn-icon,
-  .nav-item,
   .sidebar-nav-link,
   .sidebar-account,
   .sidebar-account .account-avatar,

@@ -1,6 +1,6 @@
 <template>
   <div class="theme-player-shell">
-    <div class="theme-player-dock">
+    <div class="theme-player-dock" @click="handleDockClick">
       <!-- Error display -->
       <div v-if="error" class="player-error">
         {{ error }}
@@ -27,7 +27,7 @@
             class="player-artwork group"
             title="查看歌词"
             aria-label="查看歌词"
-            @click="openLyrics"
+            @click.stop="openLyrics"
           >
             <img
               v-if="currentTrack?.artwork"
@@ -43,7 +43,7 @@
           </button>
 
           <div class="player-track-info">
-            <div class="player-title" @click="openLyrics">
+            <div class="player-title">
               {{ currentTrack?.title || '未播放' }}
             </div>
             <div class="player-artist">
@@ -83,6 +83,7 @@
             <button
               type="button"
               class="player-skip-btn"
+              data-player-prev
               title="上一首"
               aria-label="上一首"
               @click="skipBackward"
@@ -104,6 +105,7 @@
             <button
               type="button"
               class="player-skip-btn"
+              data-player-next
               title="下一首"
               aria-label="下一首"
               @click="skipForward"
@@ -287,51 +289,50 @@ import {
 } from 'lucide-vue-next'
 import { apiGet, apiPost, apiPut } from '../api'
 import { isAdmin } from '../auth'
-import { isFavoriteSong, toggleFavoriteSong } from '../utils/favorites'
+import { isFavoriteSong } from '../utils/favorites'
+import { isLyricsTransitionActive, runLyricsTransition } from '../utils/lyricsTransition'
+import {
+  mergeQueueTrack,
+  playback,
+  togglePlaybackLike,
+  type PlayerTrack,
+  type QueueTrack,
+  type RepeatMode,
+} from '../playerStore'
 
 const router = useRouter()
 
-interface Track {
-  id: number
-  track_id?: string
-  source?: 'qqmusic'
-  song_mid?: string
-  title: string
-  artist: string
-  album?: string
-  duration?: number
-  artwork?: string
-}
+type Track = PlayerTrack
 
 function openLyrics() {
-  void router.push('/lyrics')
+  if (isLyricsTransitionActive()) return
+  showFxPanel.value = false
+  void runLyricsTransition('enter', () => router.push('/lyrics'))
 }
 
-interface PlayerState {
-  isPlaying: boolean
-  currentTime: number
-  duration: number
-  volume: number
-  isMuted: boolean
-  isShuffled: boolean
-  repeatMode: 'none' | 'one' | 'all'
+function handleDockClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0) return
+  const target = event.target as Element | null
+  if (!target || typeof target.closest !== 'function') return
+  if (target.closest('button, a, input, label, select, textarea, .player-fx-panel, .player-volume')) return
+  if (target.closest('.player-progress') && isAdmin.value) return
+  if (window.getSelection?.()?.toString()) return
+  openLyrics()
 }
 
 type PlaybackMode = 'list' | 'shuffle' | 'repeat_all' | 'repeat_one'
 
-const currentTrack = ref<Track | null>(null)
-const playerState = ref<PlayerState>({
-  isPlaying: false,
-  currentTime: 0,
-  duration: 0,
-  volume: 100,
-  isMuted: false,
-  isShuffled: false,
-  repeatMode: 'none'
+const playerState = playback
+const currentTrack = computed<Track | null>({
+  get: () => playback.track,
+  set: (track) => { playback.track = track },
+})
+const isLiked = computed<boolean>({
+  get: () => playback.isLiked,
+  set: (liked) => { playback.isLiked = liked },
 })
 
 const error = ref('')
-const isLiked = ref(false)
 const queue = ref<Track[]>([])
 const currentTrackIndex = ref(-1)
 const shuffledQueue = ref<number[]>([])
@@ -350,16 +351,16 @@ let pollInterval = 1000 // Dynamic polling interval
 let lastUpdateTime = 0
 
 // Computed properties
-const formattedCurrentTime = computed(() => formatTime(playerState.value.currentTime))
-const formattedDuration = computed(() => formatTime(playerState.value.duration))
+const formattedCurrentTime = computed(() => formatTime(playerState.currentTime))
+const formattedDuration = computed(() => formatTime(playerState.duration))
 const progressPercent = computed(() => {
-  if (playerState.value.duration === 0) return 0
-  return (playerState.value.currentTime / playerState.value.duration) * 100
+  if (playerState.duration === 0) return 0
+  return (playerState.currentTime / playerState.duration) * 100
 })
 const playbackMode = computed<PlaybackMode>(() => {
-  if (playerState.value.isShuffled) return 'shuffle'
-  if (playerState.value.repeatMode === 'all') return 'repeat_all'
-  if (playerState.value.repeatMode === 'one') return 'repeat_one'
+  if (playerState.isShuffled) return 'shuffle'
+  if (playerState.repeatMode === 'all') return 'repeat_all'
+  if (playerState.repeatMode === 'one') return 'repeat_one'
   return 'list'
 })
 const playbackModeLabel = computed(() => {
@@ -397,7 +398,7 @@ function formatTime(seconds: number): string {
 // Player controls
 async function togglePlayPause() {
   try {
-    if (playerState.value.isPlaying) {
+    if (playerState.isPlaying) {
       await apiPost('/voice/pause', {})
     } else {
       await apiPost('/voice/play', {})
@@ -518,7 +519,7 @@ async function skipBackward() {
 
 async function setVolume(volume: number) {
   try {
-    playerState.value.volume = volume
+    playerState.volume = volume
     await apiPut('/voice/volume', { volume_percent: volume })
   } catch (e: any) {
     // Silent fail for volume slider drag
@@ -534,8 +535,8 @@ function setVolumeByClick(event: MouseEvent) {
 
 async function toggleMute() {
   try {
-    const newVolume = playerState.value.isMuted ? playerState.value.volume || 50 : 0
-    playerState.value.isMuted = !playerState.value.isMuted
+    const newVolume = playerState.isMuted ? playerState.volume || 50 : 0
+    playerState.isMuted = !playerState.isMuted
     await apiPut('/voice/volume', { volume_percent: newVolume })
   } catch (e: any) {
     error.value = String(e?.message ?? e)
@@ -545,9 +546,9 @@ async function toggleMute() {
 
 async function seekTo(percent: number) {
   try {
-    const seekTime = (percent / 100) * playerState.value.duration
+    const seekTime = (percent / 100) * playerState.duration
     await apiPost('/voice/seek', { time: seekTime })
-    playerState.value.currentTime = seekTime
+    playerState.currentTime = seekTime
   } catch (e: any) {
     error.value = String(e?.message ?? e)
     setTimeout(() => error.value = '', 3000)
@@ -561,20 +562,20 @@ async function setShuffleEnabled(enabled: boolean) {
   await apiPost('/voice/shuffle', { enabled })
 }
 
-async function setRepeatMode(mode: PlayerState['repeatMode']) {
+async function setRepeatMode(mode: RepeatMode) {
   await apiPost('/voice/repeat', { mode })
 }
 
 async function setPlaybackMode(mode: PlaybackMode) {
   const nextShuffle = mode === 'shuffle'
-  const nextRepeatMode: PlayerState['repeatMode'] =
+  const nextRepeatMode: RepeatMode =
     mode === 'repeat_all' ? 'all' : mode === 'repeat_one' ? 'one' : 'none'
 
-  const previousShuffle = playerState.value.isShuffled
-  const previousRepeatMode = playerState.value.repeatMode
+  const previousShuffle = playerState.isShuffled
+  const previousRepeatMode = playerState.repeatMode
 
-  playerState.value.isShuffled = nextShuffle
-  playerState.value.repeatMode = nextRepeatMode
+  playerState.isShuffled = nextShuffle
+  playerState.repeatMode = nextRepeatMode
 
   try {
     if (previousShuffle !== nextShuffle) {
@@ -584,8 +585,8 @@ async function setPlaybackMode(mode: PlaybackMode) {
       await setRepeatMode(nextRepeatMode)
     }
   } catch (e: any) {
-    playerState.value.isShuffled = previousShuffle
-    playerState.value.repeatMode = previousRepeatMode
+    playerState.isShuffled = previousShuffle
+    playerState.repeatMode = previousRepeatMode
     error.value = String(e?.message ?? e)
     setTimeout(() => error.value = '', 3000)
   }
@@ -617,17 +618,13 @@ function generateShuffledQueue() {
 async function loadQueue() {
   try {
     queue.value = await apiGet<Track[]>('/queue')
-    if (currentTrack.value) {
-      currentTrackIndex.value = queue.value.findIndex(t => t.id === currentTrack.value?.id)
-      const matchedTrack = queue.value.find((track) => track.id === currentTrack.value?.id)
+    const track = currentTrack.value
+    if (track) {
+      currentTrackIndex.value = queue.value.findIndex(t => t.id === track.id)
+      const matchedTrack = queue.value.find((item) => item.id === track.id)
       if (matchedTrack) {
-        currentTrack.value = {
-          ...matchedTrack,
-          ...currentTrack.value,
-          track_id: matchedTrack.track_id,
-          source: matchedTrack.source,
-          song_mid: matchedTrack.song_mid,
-        }
+        playback.queueTrack = matchedTrack as QueueTrack
+        currentTrack.value = mergeQueueTrack(track, matchedTrack)
         isLiked.value = isFavoriteSong(currentTrack.value)
       }
     }
@@ -636,19 +633,9 @@ async function loadQueue() {
   }
 }
 
-async function toggleLike() {
-  if (!currentTrack.value?.track_id) return
-  const liked = toggleFavoriteSong({
-    source: currentTrack.value.source,
-    track_id: currentTrack.value.track_id,
-    song_mid: currentTrack.value.song_mid,
-    name: currentTrack.value.title,
-    artist: currentTrack.value.artist,
-    album: currentTrack.value.album,
-    artwork_url: currentTrack.value.artwork,
-    duration_ms: playerState.value.duration * 1000,
-  })
-  isLiked.value = liked
+function toggleLike() {
+  if (!currentTrack.value) return
+  togglePlaybackLike()
 }
 
 // Load current player state with adaptive polling
@@ -656,15 +643,15 @@ async function loadPlayerState() {
   try {
     const state = await apiGet<any>('/voice/status')
     
-    const wasPlaying = playerState.value.isPlaying
+    const wasPlaying = playerState.isPlaying
     const previousTrackId = currentTrack.value?.id
     
-    playerState.value.isPlaying = state.state === 'playing'
-    playerState.value.volume = Number(state.volume_percent ?? 100)
-    playerState.value.currentTime = Number(state.current_time ?? 0)
-    playerState.value.duration = Number(state.duration ?? 0)
-    playerState.value.isShuffled = Boolean(state.is_shuffled ?? false)
-    playerState.value.repeatMode = state.repeat_mode ?? 'none'
+    playerState.isPlaying = state.state === 'playing'
+    playerState.volume = Number(state.volume_percent ?? 100)
+    playerState.currentTime = Number(state.current_time ?? 0)
+    playerState.duration = Number(state.duration ?? 0)
+    playerState.isShuffled = Boolean(state.is_shuffled ?? false)
+    playerState.repeatMode = state.repeat_mode ?? 'none'
     
     // Check if track changed to update local like status
     const nextTrackId = Number(state.track_id || 0)
@@ -677,7 +664,8 @@ async function loadPlayerState() {
 
     if (state.now_playing_title) {
       const matchedTrack = queue.value.find((track) => track.id === nextTrackId)
-      currentTrack.value = {
+      playback.queueTrack = (matchedTrack as QueueTrack | undefined) ?? null
+      currentTrack.value = mergeQueueTrack({
         id: nextTrackId,
         track_id: matchedTrack?.track_id,
         source: matchedTrack?.source,
@@ -686,15 +674,17 @@ async function loadPlayerState() {
         artist: state.now_playing_artist || 'Unknown Artist',
         album: state.now_playing_album,
         artwork: state.artwork_url
-      }
+      }, matchedTrack)
 
       isLiked.value = isFavoriteSong(currentTrack.value)
     } else {
+      currentTrack.value = null
+      playback.queueTrack = null
       isLiked.value = false
     }
     
     // Handle track end and repeat logic
-    if (state.state === 'ended' || (state.state === 'stopped' && playerState.value.currentTime >= playerState.value.duration && playerState.value.duration > 0)) {
+    if (state.state === 'ended' || (state.state === 'stopped' && playerState.currentTime >= playerState.duration && playerState.duration > 0)) {
       await handleTrackEnd()
     }
     
@@ -711,7 +701,7 @@ async function loadPlayerState() {
 function updatePollInterval(wasPlaying: boolean, previousTrackId: number | undefined, state: any) {
   const now = Date.now()
   const isPlaying = state.state === 'playing'
-  const trackChanged = state.track_id !== previousTrackId
+  const trackChanged = Number(state.track_id || 0) !== Number(previousTrackId || 0)
   
   // Fast polling when playing or track just changed
   if (isPlaying || trackChanged || (wasPlaying !== isPlaying)) {
@@ -740,11 +730,11 @@ function updatePollInterval(wasPlaying: boolean, previousTrackId: number | undef
 async function handleTrackEnd() {
   if (!isAdmin.value) return
   try {
-    if (playerState.value.repeatMode === 'one') {
+    if (playerState.repeatMode === 'one') {
       // Repeat current track
       await apiPost('/voice/seek', { time: 0 })
       await apiPost('/voice/play', {})
-    } else if (playerState.value.repeatMode === 'all' || currentTrackIndex.value < queue.value.length - 1) {
+    } else if (playerState.repeatMode === 'all' || currentTrackIndex.value < queue.value.length - 1) {
       // Play next track or loop to beginning
       await skipForward()
     }
